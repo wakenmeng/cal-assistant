@@ -1,0 +1,376 @@
+{
+  "_about": "Test data for local runs on the mock. Fictional people and companies. 'meetings' are placed relative to today ('day' counts weekdays, 0 = today or the next weekday). 'recurring' and 'generate' fill a year before and after today: the same week always gets the same meetings, and every week has meetings on at least 4 weekdays.",
+  "contacts": [
+    {
+      "name": "Ava Chen",
+      "email": "ava@acme.com",
+      "role": "design lead at Acme",
+      "phone": "+1 415 555 0101",
+      "cal_username": "ava"
+    },
+    {
+      "name": "Sam Lee",
+      "email": "sam@northwind.io",
+      "role": "investor",
+      "phone": "+1 650 555 0102",
+      "cal_username": "sam"
+    },
+    {
+      "name": "Priya Patel",
+      "email": "priya@globex.com",
+      "role": "cofounder"
+    },
+    {
+      "name": "Jordan Kim",
+      "email": "jordan@initech.com",
+      "role": "recruiter"
+    },
+    {
+      "name": "Alex Rivera",
+      "email": "alex.rivera@acme.com",
+      "role": "engineer at Acme"
+    },
+    {
+      "name": "Alex Wong",
+      "email": "alex@umbrella.co",
+      "role": "customer at Umbrella"
+    },
+    {
+      "name": "Mia Torres",
+      "email": "mia@brightline.io",
+      "role": "investor at Brightline Ventures"
+    },
+    {
+      "name": "Noah Becker",
+      "email": "noah@stonebridge.vc",
+      "role": "partner at Stonebridge Capital"
+    },
+    {
+      "name": "Lena Fischer",
+      "email": "lena@harborlabs.ai",
+      "role": "CTO at Harbor Labs"
+    },
+    {
+      "name": "Omar Haddad",
+      "email": "omar@coralbay.co",
+      "role": "customer at Coral Bay"
+    },
+    {
+      "name": "Grace Liu",
+      "email": "grace@fernhill.dev",
+      "role": "customer at Fernhill"
+    },
+    {
+      "name": "Ethan Brooks",
+      "email": "ethan.brooks@quillworks.com",
+      "role": "customer at Quillworks"
+    },
+    {
+      "name": "Sofia Rossi",
+      "email": "sofia@tidewater.org",
+      "role": "advisor"
+    },
+    {
+      "name": "Daniel Park",
+      "email": "daniel.park@acme.com",
+      "role": "product manager at Acme"
+    },
+    {
+      "name": "Hana Sato",
+      "email": "hana@kitelabs.io",
+      "role": "designer, contractor"
+    },
+    {
+      "name": "Marcus Reed",
+      "email": "marcus@globex.com",
+      "role": "sales lead at Globex"
+    },
+    {
+      "name": "Chloe Martin",
+      "email": "chloe@northwind.io",
+      "role": "associate at Northwind"
+    },
+    {
+      "name": "Ravi Kumar",
+      "email": "ravi.kumar@initech.com",
+      "role": "engineering candidate"
+    },
+    {
+      "name": "Isabel Cruz",
+      "email": "isabel@umbrella.co",
+      "role": "account manager at Umbrella"
+    },
+    {
+      "name": "Tom Walsh",
+      "email": "tom@lumenhq.com",
+      "role": "engineering candidate"
+    },
+    {
+      "name": "Yuki Tanaka",
+      "email": "yuki@kitelabs.io",
+      "role": "engineer, contractor"
+    },
+    {
+      "name": "Fatima Ali",
+      "email": "fatima@meridianhealth.org",
+      "role": "customer at Meridian Health"
+    },
+    {
+      "name": "Ben Carter",
+      "email": "ben@orchardpay.com",
+      "role": "partner at Orchard Pay"
+    },
+    {
+      "name": "Nora Kim",
+      "email": "nora@saltwater.law",
+      "role": "lawyer at Saltwater Legal"
+    },
+    {
+      "name": "Leo Romano",
+      "email": "leo@ledgerly.co",
+      "role": "accountant at Ledgerly"
+    },
+    {
+      "name": "Zara Ahmed",
+      "email": "zara@brightline.io",
+      "role": "platform lead at Brightline Ventures"
+    },
+    {
+      "name": "Victor Huang",
+      "email": "victor@harborlabs.ai",
+      "role": "engineer at Harbor Labs"
+    },
+    {
+      "name": "Emma Novak",
+      "email": "emma@fernhill.dev",
+      "role": "head of ops at Fernhill"
+    },
+    {
+      "name": "Kofi Mensah",
+      "email": "kofi@coralbay.co",
+      "role": "CTO at Coral Bay"
+    },
+    {
+      "name": "Julia Weber",
+      "email": "julia@quillworks.com",
+      "role": "product lead at Quillworks"
+    },
+    {
+      "name": "Diego Santos",
+      "email": "diego@lumenhq.com",
+      "role": "design candidate"
+    },
+    {
+      "name": "Amara Okafor",
+      "email": "amara@tidewater.org",
+      "role": "board member"
+    },
+    {
+      "name": "Henry Wu",
+      "email": "henry@stonebridge.vc",
+      "role": "analyst at Stonebridge Capital"
+    },
+    {
+      "name": "Clara Jensen",
+      "email": "clara@meridianhealth.org",
+      "role": "IT director at Meridian Health"
+    },
+    {
+      "name": "Max Muller",
+      "email": "max@orchardpay.com",
+      "role": "engineer at Orchard Pay"
+    },
+    {
+      "name": "Rosa Delgado",
+      "email": "rosa@globex.com",
+      "role": "procurement at Globex"
+    },
+    {
+      "name": "Ivan Petrov",
+      "email": "ivan@initech.com",
+      "role": "security reviewer at Initech"
+    },
+    {
+      "name": "Layla Hassan",
+      "email": "layla@kitelabs.io",
+      "role": "recruiter, contractor"
+    },
+    {
+      "name": "Owen Price",
+      "email": "owen@northwind.io",
+      "role": "partner at Northwind"
+    },
+    {
+      "name": "Mei Chen",
+      "email": "mei@ledgerly.co",
+      "role": "bookkeeper at Ledgerly"
+    }
+  ],
+  "public_calendars": {
+    "ava": [
+      [
+        12.0,
+        13.0
+      ],
+      [
+        15.0,
+        16.5
+      ]
+    ],
+    "sam": [
+      [
+        9.0,
+        11.0
+      ],
+      [
+        14.0,
+        15.0
+      ]
+    ]
+  },
+  "meetings": [
+    {
+      "day": 0,
+      "time": "10:00",
+      "minutes": 30,
+      "name": "Ava Chen",
+      "email": "ava@acme.com",
+      "title": "Design review"
+    },
+    {
+      "day": 0,
+      "time": "15:00",
+      "minutes": 60,
+      "name": "Priya Patel",
+      "email": "priya@globex.com",
+      "title": "Weekly planning"
+    },
+    {
+      "day": 1,
+      "time": "11:00",
+      "minutes": 30,
+      "name": "Sam Lee",
+      "email": "sam@northwind.io",
+      "title": "Investor update"
+    },
+    {
+      "day": 1,
+      "time": "14:00",
+      "minutes": 15,
+      "name": "Jordan Kim",
+      "email": "jordan@initech.com",
+      "title": "Recruiting sync"
+    },
+    {"day": 1, "time": "15:30", "minutes": 60, "name": "You", "email": "owner@mock.cal", "title": "Focus time"},
+    {
+      "day": 2,
+      "time": "09:30",
+      "minutes": 30,
+      "name": "Alex Rivera",
+      "email": "alex.rivera@acme.com",
+      "title": "API walkthrough"
+    },
+    {
+      "day": 3,
+      "time": "13:00",
+      "minutes": 30,
+      "name": "Alex Wong",
+      "email": "alex@umbrella.co",
+      "title": "Customer check-in"
+    },
+    {
+      "day": 4,
+      "time": "16:00",
+      "minutes": 60,
+      "name": "Priya Patel",
+      "email": "priya@globex.com",
+      "title": "Board prep"
+    }
+  ],
+  "recurring": [
+    {
+      "weekday": 0,
+      "time": "09:30",
+      "minutes": 30,
+      "name": "Priya Patel",
+      "title": "Cofounder 1:1"
+    },
+    {
+      "weekday": 2,
+      "time": "11:00",
+      "minutes": 30,
+      "name": "Ava Chen",
+      "title": "Design sync"
+    },
+    {
+      "weekday": 3,
+      "time": "15:00",
+      "minutes": 30,
+      "name": "Sam Lee",
+      "title": "Investor update",
+      "every_weeks": 2
+    },
+    {
+      "weekday": 4,
+      "time": "10:00",
+      "minutes": 15,
+      "name": "Jordan Kim",
+      "title": "Hiring pipeline"
+    }
+  ],
+  "generate": {
+    "days_back": 365,
+    "days_ahead": 365,
+    "min_days_per_week": 4,
+    "extra_per_day": [
+      1,
+      3
+    ],
+    "titles": {
+      "investor": [
+        "Investor check-in",
+        "Fundraising chat",
+        "Portfolio review"
+      ],
+      "partner": [
+        "Partnership call",
+        "Investor check-in"
+      ],
+      "customer": [
+        "Customer check-in",
+        "Feedback session",
+        "Renewal call",
+        "Onboarding"
+      ],
+      "candidate": [
+        "Interview",
+        "Technical interview",
+        "Culture chat"
+      ],
+      "advisor": [
+        "Advisor session"
+      ],
+      "board": [
+        "Board prep"
+      ],
+      "contractor": [
+        "Contractor sync",
+        "Design handoff"
+      ],
+      "lawyer": [
+        "Legal review"
+      ],
+      "accountant": [
+        "Finance review"
+      ],
+      "bookkeeper": [
+        "Bookkeeping"
+      ],
+      "": [
+        "Intro call",
+        "Catch-up",
+        "Sync"
+      ]
+    }
+  }
+}

@@ -1,0 +1,23 @@
+# Everything in one command:  docker compose up --build
+#   assistant (web UI, /monitor, /metrics)  http://localhost:8000
+#   Langfuse (agent traces)                 http://localhost:3100
+# Keys come from .env (see .env.example). Langfuse's own secrets come from observability/langfuse.env:
+# run observability/langfuse-env.sh once to make it.
+include:
+  - path:
+      - observability/langfuse-compose.yml
+      - observability/langfuse.override.yml
+    env_file: observability/langfuse.env
+
+services:
+  assistant:
+    build: .
+    env_file: .env
+    environment:
+      DB_PATH: /data/assistant.db
+      LANGFUSE_BASE_URL: http://langfuse-web:3000  # inside the compose network; the UI is still on :3100
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["assistant-data:/data"]
+    depends_on: [langfuse-web]
+volumes:
+  assistant-data:

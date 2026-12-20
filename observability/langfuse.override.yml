@@ -1,0 +1,10 @@
+# Local tweaks on top of Langfuse's official docker-compose.yml (langfuse-compose.yml):
+# the UI on 127.0.0.1:3100 (3000 is often taken), object storage on localhost only.
+services:
+  langfuse-web:
+    ports: !override
+      - 127.0.0.1:3100:3000
+  minio:
+    ports: !override
+      - 127.0.0.1:9090:9000
+      - 127.0.0.1:9091:9001

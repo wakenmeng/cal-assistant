@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cal assistant · Monitor</title>
+<style>
+  :root { --bg:#f6f6f4; --card:#fff; --ink:#1a1a1a; --mute:#6b6b6b; --line:#e6e6e2; --ok:#1f7a4d; --warn:#a86400; --bad:#b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#141414; --card:#1d1d1d; --ink:#eee; --mute:#9a9a9a; --line:#2c2c2c; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; align-items:baseline; gap:16px; padding:20px 28px 8px; }
+  h1 { font-size:20px; margin:0; }
+  header a, header span { color:var(--mute); font-size:13px; }
+  main { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:14px; padding:12px 28px 28px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+  h2 { font-size:12px; letter-spacing:.04em; text-transform:uppercase; color:var(--mute); margin:0 0 10px; font-weight:600; }
+  .big { font-size:28px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .row { display:flex; justify-content:space-between; padding:3px 0; border-top:1px solid var(--line); font-variant-numeric:tabular-nums; }
+  .row:first-of-type { border-top:0; }
+  .row span:first-child { color:var(--mute); }
+  .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+  footer { padding:0 28px 24px; color:var(--mute); font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Monitor</h1>
+  <span id="up"></span>
+  <span id="trace"></span>
+  <a href="/metrics">Prometheus /metrics</a>
+</header>
+<main id="cards"></main>
+<footer>Refreshes every 5 seconds. Latency figures cover the last 500 events since the server started.</footer>
+<script>
+const fmt = (v, unit = "") => v === null || v === undefined ? "–" : `${v}${unit}`;
+const row = (k, v, cls = "") => `<div class="row"><span>${k}</span><span class="${cls}">${v}</span></div>`;
+const card = (title, big, rows) => `<section><h2>${title}</h2><div class="big">${big}</div>${rows.join("")}</section>`;
+
+async function load() {
+  const s = await fetch("/api/monitor").then((r) => r.json());
+  document.getElementById("up").textContent = `up ${Math.round(s.uptime_s / 60)} min · live use only` +
+    (s.test_mode_runs ? ` (${s.test_mode_runs} test-mode turns left out)` : "");
+  const t = s.tracing;
+  document.getElementById("trace").innerHTML = t.tracing
+    ? `Traces: <a href="${t.langfuse_url}" target="_blank" rel="noopener">Langfuse</a>`
+    : "Traces: off (set LANGFUSE_PUBLIC_KEY / SECRET_KEY)";
+
+  const errRate = s.calcom.error_rate;
+  const errCls = errRate === null ? "" : errRate > 0.05 ? "bad" : errRate > 0 ? "warn" : "ok";
+  const age = s.cache.sync_age_s;
+  const ageCls = age === null ? "warn" : age > 180 ? "bad" : age > 90 ? "warn" : "ok";
+  const tools = Object.entries(s.tools).map(([name, o]) =>
+    row(name, Object.entries(o).map(([k, v]) => `${v} ${k}`).join(" · "), o.error || o.exception ? "warn" : ""));
+  const d = s.decisions;
+
+  document.getElementById("cards").innerHTML = [
+    card("Agent turns", s.agent.runs, [row("p50", fmt(s.agent.p50_s, " s")), row("p95", fmt(s.agent.p95_s, " s"))]),
+    card("Model", s.llm.calls + " calls", [row("p50 / p95", `${fmt(s.llm.p50_s, " s")} / ${fmt(s.llm.p95_s, " s")}`),
+      row("input tokens", s.llm.input_tokens.toLocaleString()), row("output tokens", s.llm.output_tokens.toLocaleString())]),
+    card("cal.com API", s.calcom.requests + " requests", [
+      row("error rate", errRate === null ? "–" : (errRate * 100).toFixed(1) + "%", errCls),
+      row("p50 / p95", `${fmt(s.calcom.p50_s, " s")} / ${fmt(s.calcom.p95_s, " s")}`)]),
+    card("Calendar cache", fmt(s.cache.bookings) + " bookings", [
+      row("hit rate", s.cache.hit_rate === null ? "–" : (s.cache.hit_rate * 100).toFixed(0) + "%"),
+      row("last sync", age === null ? "never" : age + " s ago", ageCls),
+      row("sync error", s.cache.last_error || "none", s.cache.last_error ? "bad" : "ok")]),
+    card("Confirm cards", (d.approve || 0) + (d.decline || 0), [row("approved", d.approve || 0), row("declined", d.decline || 0)]),
+    card("Tools", Object.values(s.tools).reduce((n, o) => n + Object.values(o).reduce((a, b) => a + b, 0), 0) + " calls",
+      tools.length ? tools : [row("no calls yet", "")]),
+  ].join("");
+}
+load(); setInterval(load, 5000);
+</script>
+</body>
+</html>

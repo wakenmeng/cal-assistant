@@ -1,0 +1,9 @@
+data/
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+evals/results/
+observability/langfuse.env
+.DS_Store
+.ruff_cache/
