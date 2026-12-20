@@ -15,15 +15,31 @@ you> Cancel my 4pm.
 assistant> Cancelled.
 ```
 
-## Run it
+## Setup
 
-Requires [uv](https://docs.astral.sh/uv/). It installs Python 3.12 for you.
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/) (it installs Python 3.12 for you) and an OpenAI API key.
 
 ```bash
-cp .env.example .env        # add OPENAI_API_KEY; add CAL_API_KEY for a real calendar
+git clone https://github.com/wakenmeng/cal-assistant.git
+cd cal-assistant
+cp .env.example .env              # then set OPENAI_API_KEY in .env
 uv sync
-uv run uvicorn app.server:app   # web app: open http://localhost:8000
-uv run python -m app.cli    # or chat in the terminal
+uv run uvicorn app.server:app     # open http://localhost:8000
+```
+
+**Try it without a cal.com account:** turn on the **Test** switch at the top of the page. It uses a mock cal.com with made-up meetings and 120 contacts, and sends no emails. Good first messages:
+
+- `What's on my calendar tomorrow?`
+- `Set up 30 minutes with Alex tomorrow afternoon`
+- `Move it to later that afternoon`
+- `Cancel it`
+
+**Use your own calendar:** create an API key in cal.com (Settings > Developer > API keys), set `CAL_API_KEY` in `.env`, restart, and leave **Test** off. Bookings are then real, and cal.com emails the guests.
+
+## Other ways to run it
+
+```bash
+uv run python -m app.cli    # chat in the terminal
 uv run pytest               # 162 tests, no API keys needed
 uv run python -m evals.run  # benchmark: 59 scenarios on the demo calendar (needs the LLM key)
 ```
