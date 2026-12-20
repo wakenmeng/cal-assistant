@@ -1,0 +1,14 @@
+# Optional, on top of compose.yaml: self-hosted Langfuse for agent traces, http://localhost:3100
+#   observability/langfuse-env.sh    # once: writes observability/langfuse.env with random local secrets
+#   docker compose -f compose.yaml -f compose.langfuse.yaml up --build
+include:
+  - path:
+      - observability/langfuse-compose.yml
+      - observability/langfuse.override.yml
+    env_file: observability/langfuse.env
+
+services:
+  assistant:
+    environment:
+      LANGFUSE_BASE_URL: http://langfuse-web:3000  # inside the compose network; the UI is still on :3100
+    depends_on: [langfuse-web]

@@ -11,11 +11,12 @@ Everything here runs locally. No cloud account is needed.
 
 ## Start Langfuse
 
-The project's `compose.yaml` includes Langfuse, so it starts with the app:
+`compose.langfuse.yaml` adds Langfuse to the app's own `compose.yaml`:
 
 ```bash
 observability/langfuse-env.sh   # once: writes langfuse.env with random local secrets and project keys
-docker compose up --build       # from the project root: app on :8000, Langfuse on :3100
+# from the project root: app on :8000, Langfuse on :3100
+docker compose -f compose.yaml -f compose.langfuse.yaml up --build
 ```
 
 Inside compose the app sends traces to `http://langfuse-web:3000`. When the app runs outside Docker, `.env`'s `LANGFUSE_BASE_URL=http://localhost:3100` is used instead.
@@ -27,7 +28,7 @@ Inside compose the app sends traces to `http://langfuse-web:3000`. When the app 
 
 `langfuse-compose.yml` is Langfuse's own `docker-compose.yml`, unchanged. `langfuse.override.yml` makes two changes: the UI runs on port 3100 instead of 3000, and object storage binds to localhost only.
 
-Stop it with the same command and `down`; add `-v` to delete the stored traces.
+Stop it with the same files and `down`; add `-v` to delete the stored traces.
 
 ## What gets traced
 

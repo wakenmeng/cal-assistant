@@ -17,14 +17,24 @@ assistant> Cancelled.
 
 ## Setup
 
-You need [uv](https://docs.astral.sh/uv/getting-started/installation/) (it installs Python 3.12 for you) and an OpenAI API key.
-
 ```bash
 git clone https://github.com/wakenmeng/cal-assistant.git
 cd cal-assistant
-cp .env.example .env              # then set OPENAI_API_KEY in .env
-uv sync
-uv run uvicorn app.server:app     # open http://localhost:8000
+cp .env.example .env     # then set OPENAI_API_KEY in .env, the only required setting
+```
+
+Then start it either way, and open http://localhost:8000.
+
+**A. With [uv](https://docs.astral.sh/uv/getting-started/installation/)** (it installs Python for you):
+
+```bash
+uv run uvicorn app.server:app
+```
+
+**B. With [Docker](https://docs.docker.com/get-started/get-docker/):**
+
+```bash
+docker compose up --build
 ```
 
 **Try it without a cal.com account:** turn on the **Test** switch at the top of the page. It uses a mock cal.com with made-up meetings and 120 contacts, and sends no emails. Good first messages:
@@ -34,9 +44,21 @@ uv run uvicorn app.server:app     # open http://localhost:8000
 - `Move it to later that afternoon`
 - `Cancel it`
 
-**Use your own calendar:** create an API key in cal.com (Settings > Developer > API keys), set `CAL_API_KEY` in `.env`, restart, and leave **Test** off. Bookings are then real, and cal.com emails the guests.
+**Use your own calendar:** create an API key in cal.com (Settings > Developer > API keys), set `CAL_API_KEY` in `.env`, start the app again, and leave **Test** off. Bookings are then real, and cal.com emails the guests.
 
-## Other ways to run it
+### Optional settings
+
+Add any of these to `.env` to change the default:
+
+| Setting | Default | What it does |
+|---|---|---|
+| `USER_TIMEZONE` | `America/Los_Angeles` | Your time zone; every time is read and shown in it |
+| `CAL_EVENT_TYPE_ID` | the one whose length matches | Which cal.com event type to book |
+| `MODEL`, `MODEL_EFFORT` | `openai:gpt-6.1-sol`, `medium` | The language model |
+| `VOICE_EAGERNESS` | `low` | How soon a pause counts as finished: `low` waits longest, then `medium`, `high` |
+| `DEMO` | `0` | `1` uses the demo calendar even when `CAL_API_KEY` is set |
+
+## Other commands
 
 ```bash
 uv run python -m app.cli    # chat in the terminal
@@ -44,10 +66,11 @@ uv run pytest               # 162 tests, no API keys needed
 uv run python -m evals.run  # benchmark: 59 scenarios on the demo calendar (needs the LLM key)
 ```
 
-Or everything in Docker with one command: the app plus self-hosted Langfuse for traces. Fill in `.env` and run `observability/langfuse-env.sh` once, then:
+With self-hosted Langfuse for agent traces ([details](observability/README.md)):
 
 ```bash
-docker compose up --build    # app http://localhost:8000 (monitor at /monitor), Langfuse http://localhost:3100
+observability/langfuse-env.sh   # once: writes random local secrets
+docker compose -f compose.yaml -f compose.langfuse.yaml up --build   # Langfuse http://localhost:3100
 ```
 
 To test against cal.com's HTTP API without a cal.com account, run the [mock cal.com](#mock-calcom) and point the app at it:
