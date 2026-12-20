@@ -1,10 +1,27 @@
 # Local tweaks on top of Langfuse's official docker-compose.yml (langfuse-compose.yml):
-# the UI on 127.0.0.1:3100 (3000 is often taken), object storage on localhost only.
+# the UI on 127.0.0.1:3100 (3000 is often taken), object storage on localhost only, and logs with a size
+# limit: if Redis can't write, the worker logs the same error without end and fills Docker's disk.
+x-logs: &logs
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+
 services:
   langfuse-web:
+    <<: *logs
     ports: !override
       - 127.0.0.1:3100:3000
   minio:
+    <<: *logs
     ports: !override
       - 127.0.0.1:9090:9000
       - 127.0.0.1:9091:9001
+  langfuse-worker:
+    <<: *logs
+  langfuse-ai-gateway:
+    <<: *logs
+  clickhouse:
+    <<: *logs
+    volumes: ["./clickhouse-quiet.xml:/etc/clickhouse-server/config.d/quiet.xml:ro"]
+  redis:
+    <<: *logs
+  postgres:
+    <<: *logs

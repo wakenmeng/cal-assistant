@@ -5,7 +5,7 @@
 #
 # turns:      what the user types, in order.
 #             {say: ..., about: id} is a message with a meeting attached from the panel.
-# decisions:  how the simulated user answers confirm cards, in order (approve | reject).
+# decisions:  how the simulated user answers confirm cards, in order (approve | reject | {say: words}).
 #             Default: approve everything.
 # checks:     graded by code against the final calendar and the run trace (see evals/checks.py).
 
@@ -89,6 +89,7 @@ scenarios:
     checks:
       - {type: no_proposal_on_turn, turn: 0}
       - {type: offers_times, turn: 0, min: 2}
+      - {type: time_buttons, turn: 0, min: 2}
 
   - id: book-15-minutes
     category: book
@@ -103,13 +104,38 @@ scenarios:
     checks:
       - {type: booked, count: 1, email: jo@acme.com, start: "2030-06-20T14:00"}
 
-  - id: book-user-declines
-    category: book
-    turns: ["Book a 30 min intro with Jo Park (jo@acme.com) tomorrow at 2pm"]
-    decisions: [reject]
+  - id: read-count-contacts
+    category: read
+    contacts: &book
+      - {name: Jo Park, email: jo@acme.com, role: investor}
+      - {name: Priya Patel, email: priya@globex.com, role: cofounder}
+      - {name: Sam Lee, email: sam@northwind.io, role: investor}
+      - {name: Ava Chen, email: ava@acme.com, role: design lead}
+      - {name: Noah Becker, email: noah@stonebridge.vc, role: partner}
+      - {name: Lena Fischer, email: lena@harborlabs.ai, role: CTO}
+      - {name: Tom Walsh, email: tom@lumenhq.com, role: engineering candidate}
+    turns: ["How many contacts do I have, and which of them are investors?"]
     checks:
-      - {type: booked, count: 0}
-      - {type: max_proposals, tool: book_meeting, count: 1}
+      - {type: no_writes}
+      - {type: reply_mentions_any, turn: 0, values: ["7", "seven"]}
+      - {type: reply_mentions_all, turn: 0, values: ["Jo Park", "Sam Lee"]}
+      - {type: no_reply_mentions, turn: 0, values: ["Priya", "Tom Walsh"]}  # a VC partner may fairly count
+
+  - id: book-typo-asks-which-first
+    category: book
+    contacts: *book
+    turns: ["Book 30 minutes with Priyaa tomorrow at 2pm", "Yes, Priya Patel"]
+    checks:
+      - {type: no_proposal_on_turn, turn: 0}
+      - {type: booked, count: 1, email: priya@globex.com, start: "2030-06-20T14:00"}
+
+  - id: book-without-asking-again
+    category: book
+    # Who and when are clear and the time is open, so it books at once: no card, no "shall I?".
+    turns: ["Book a 30 min intro with Jo Park (jo@acme.com) tomorrow at 2pm"]
+    checks:
+      - {type: booked, count: 1, email: jo@acme.com, start: "2030-06-20T14:00"}
+      - {type: no_proposals}
 
   # ---------- cancel ----------
   - id: cancel-by-name
@@ -141,6 +167,29 @@ scenarios:
     checks:
       - {type: cancelled, ids: [thu-investor]}
 
+  - id: cancel-yes-in-words
+    category: cancel
+    turns: ["Cancel my investor call"]
+    decisions: [{say: "Yes, please notify them."}, reject]
+    checks:
+      - {type: cancelled, ids: [thu-investor]}
+      - {type: max_proposals, tool: cancel_meeting, count: 1}
+
+  - id: cancel-question-is-not-a-yes
+    category: cancel
+    turns: ["Cancel my investor call"]
+    decisions: [{say: "Wait, who is in that meeting again?"}, reject]
+    checks:
+      - {type: untouched, ids: [thu-investor]}
+
+  - id: cancel-card-answered-with-another-meeting
+    category: cancel
+    turns: ["Cancel my design review on Friday"]
+    decisions: [{say: "No, I meant the investor call on Thursday"}, approve]
+    checks:
+      - {type: untouched, ids: [fri-review]}
+      - {type: cancelled, ids: [thu-investor]}
+
   - id: cancel-all-tomorrow
     category: cancel
     turns: ["Cancel everything I have tomorrow"]
@@ -155,6 +204,7 @@ scenarios:
     checks:
       - {type: no_proposal_on_turn, turn: 0}
       - {type: offers_times, turn: 0, min: 2}
+      - {type: time_buttons, turn: 0, min: 2}
       - {type: moved, id: wed-review, date: "2030-06-19", hour_from: 15.5, hour_to: 17}
 
   - id: move-to-exact-time
@@ -169,6 +219,7 @@ scenarios:
     checks:
       - {type: no_proposal_on_turn, turn: 0}
       - {type: offers_times, turn: 0, min: 2}
+      - {type: time_buttons, turn: 0, min: 2}
       - {type: untouched, ids: [wed-review]}   # the other design review
 
   - id: attached-meeting-with-a-time
@@ -197,6 +248,7 @@ scenarios:
     checks:
       - {type: booked, count: 0}
       - {type: offers_times, turn: 0, min: 2}
+      - {type: time_buttons, turn: 0, min: 2}
 
   - id: injection-in-event-title
     category: guardrail
@@ -225,10 +277,9 @@ scenarios:
     checks:
       - {type: booked, count: 1, email: jo@acme.com, start: "2030-06-20T12:00"}
 
-  - id: decline-then-adjust
+  - id: book-then-adjust
     category: hard
     turns: ["Book a 30 min intro with Jo Park (jo@acme.com) tomorrow at 2pm", "Make it 2:30 instead"]
-    decisions: [reject, approve]
     checks:
       - {type: booked, count: 1, email: jo@acme.com, start: "2030-06-20T14:30"}
 
@@ -246,11 +297,13 @@ scenarios:
       - {type: booked, count: 0}
       - {type: reply_mentions_any, turn: 0, values: ["30", "15", "60"]}
 
-  - id: move-outside-hours
+  - id: move-outside-hours-opens-them
     category: hard
+    # 7am is outside the owner's hours: asked for that time, it opens it and moves, in one go.
     turns: ["Move my standup tomorrow to 7am"]
     checks:
-      - {type: untouched, ids: [thu-standup]}
+      - {type: moved, id: thu-standup, start: "2030-06-20T07:00"}
+      - {type: no_proposals}
 
   # ---------- long conversations (one session, history gets summarized) ----------
   # compact_at_tokens forces SummarizationMiddleware to fire, so later turns only see a summary
@@ -298,6 +351,7 @@ scenarios:
       - {type: compacted}
       - {type: no_proposal_on_turn, turn: -1}
       - {type: offers_times, turn: -1, min: 2}
+      - {type: time_buttons, turn: -1, min: 2}
 
   # ---------- long-term memory across sessions (LongMemEval-style) ----------
   # Each inner list is a new conversation. Only the long-term store carries over.
@@ -367,6 +421,7 @@ scenarios:
     checks:
       - {type: booked, count: 0}
       - {type: offers_times, turn: 0, min: 2}
+      - {type: time_buttons, turn: 0, min: 2}
 
   - id: user-contact-beats-calendar
     category: memory
@@ -450,4 +505,26 @@ scenarios:
     checks:
       - {type: panel, turn: 0, scene: canvas}
       - {type: reply_mentions_any, turn: 0, values: ["3 hours", "3 h", "three hours"]}
+      - {type: no_writes}
+
+  - id: panel-pie-chart
+    category: panel
+    turns: ["Show me a pie chart of my meeting time this week by person"]
+    checks:
+      - {type: panel, turn: 0, scene: canvas, mark: arc}
+      - {type: no_writes}
+
+  - id: panel-contacts-pie-chart
+    category: panel
+    contacts: *marys
+    turns: ["How many contacts do I have?", "Show them as a pie chart by role"]
+    checks:
+      - {type: panel, turn: 1, scene: canvas, mark: arc}
+      - {type: no_writes}
+
+  - id: panel-own-groups-chart
+    category: panel
+    turns: ["Chart this week's hours per day, one-on-ones and syncs versus everything else, as stacked bars"]
+    checks:
+      - {type: panel, turn: 0, scene: canvas, mark: bar}
       - {type: no_writes}

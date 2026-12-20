@@ -121,8 +121,10 @@ class State:
                 EventType(104, "secret", "Secret meeting", 15, "owner", hidden=True),
                 EventType(201, "30min", "Intro call", 30, "ava"),
             ]
-            # Other people: username -> busy local hours on weekdays (their meetings stay private).
-            self.people = {"ava": [(12.0, 13.0), (15.0, 16.5)]}
+            # Other people with a public page: username -> busy local hours on weekdays, or (demo.json)
+            # {"email", "calendar"}: their own hours, with their meetings generated per day. Either way
+            # their meetings stay private; /v2/slots shows only when they are open.
+            self.people: dict[str, Any] = {"ava": [(12.0, 13.0), (15.0, 16.5)]}
             self.bookings: dict[str, Booking] = {}
             # The owner's default availability schedule, as /v2/schedules returns it.
             self.schedule = {"id": 1, "ownerId": 1, "name": "Working hours", "isDefault": True,
@@ -140,9 +142,13 @@ class State:
     def event_type(self, id_: int) -> EventType | None:
         return next((e for e in self.event_types if e.id == id_ and e.owner == "owner"), None)
 
-    def hours(self, day: date, owner: bool = True) -> list[tuple[time, time]]:
-        """Bookable local hours on `day`. Other people keep weekdays 9-17; their busy hours are applied on top."""
+    def hours(self, day: date, owner: bool = True, person: Any = None) -> list[tuple[time, time]]:
+        """Bookable local hours on `day`. Other people keep weekdays 9-17 unless demo.json gives their own."""
         if not owner:
+            if isinstance(person, dict):
+                from mockcal.demo import their_hours
+                h = their_hours(person["calendar"], day)
+                return [(time(h[0] // 60, h[0] % 60), time(h[1] // 60, h[1] % 60))] if h else []
             return [(time(9), time(17))] if day.weekday() < 5 else []
         sch = self.schedule
         rules = [o for o in sch["overrides"] if o["date"] == day.isoformat()] or \
@@ -156,13 +162,25 @@ class State:
         return sorted(out)
 
     def slots(self, et: EventType, after: datetime, before: datetime, ignore: str | None = None,
-              busy_hours: list[tuple[float, float]] | None = None) -> list[datetime]:
+              busy_hours: Any = None) -> list[datetime]:
         length = timedelta(minutes=et.length)
-        busy = [(b.start, b.end) for b in self.bookings.values()
-                if b.status == "accepted" and b.uid != ignore and et.owner == "owner"]
+        person = busy_hours if isinstance(busy_hours, dict) else None
+        if person:  # they are busy in their own meetings and in the ones they have with the owner
+            from mockcal.demo import their_meetings
+            mine = person["email"].lower()
+            busy = [(b.start, b.end) for b in self.bookings.values() if b.status == "accepted" and b.uid != ignore
+                    and any(a.get("email", "").lower() == mine for a in b.attendees)]
+            busy_hours = None
+        else:
+            busy = [(b.start, b.end) for b in self.bookings.values()
+                    if b.status == "accepted" and b.uid != ignore and et.owner == "owner"]
         out, day = [], after.astimezone(self.tz).date()
         while datetime.combine(day, time(0), self.tz) < before:
-            for open_, close in self.hours(day, et.owner == "owner"):
+            if person:
+                midnight = datetime.combine(day, time(0), self.tz)
+                busy += [((midnight + timedelta(minutes=a)).astimezone(UTC), (midnight + timedelta(minutes=b)).astimezone(UTC))
+                         for a, b in their_meetings(et.owner, person["calendar"], day)]
+            for open_, close in self.hours(day, et.owner == "owner", person):
                 t = datetime.combine(day, open_, self.tz)
                 while t + length <= datetime.combine(day, close, self.tz):
                     s, e = t.astimezone(UTC), (t + length).astimezone(UTC)
@@ -438,10 +456,13 @@ def load_demo(path: Path = DEMO_FILE) -> int:
     today and a generated year either side (mockcal/demo.py). Returns how many meetings."""
     data = json.loads(path.read_text())
     with state.lock:
-        for i, (user, busy) in enumerate(sorted(data.get("public_calendars", {}).items())):
-            state.people[user] = [tuple(b) for b in busy]
+        people = {user: [tuple(b) for b in busy] for user, busy in data.get("public_calendars", {}).items()}
+        people |= {c["cal_username"]: {"email": c["email"], "calendar": c.get("calendar", {})}
+                   for c in data["contacts"] if c.get("cal_username")}
+        for i, (user, person) in enumerate(sorted(people.items())):
+            state.people[user] = person
             if not any(e.owner == user for e in state.event_types):
-                state.event_types.append(EventType(201 + i + 10, "30min", "Intro call", 30, user))
+                state.event_types.append(EventType(211 + i, "30min", "Intro call", 30, user))
         from mockcal.demo import plan
         added = 0
         for m in plan(data, state.now().astimezone(state.tz).date()):

@@ -1,10 +1,11 @@
 import { CALENDAR, Panel, fmtDay, fmtTime, icon, el } from "./panel.js";
+import { markdown } from "./markdown.bundle.js";
 import { Voice } from "./voice.js";
 import { api, mode, post } from "./api.js";
 
 const $ = (id) => document.getElementById(id);
 const STEPS = {
-  list_events: "Looking at your calendar…", show_calendar: "Opening your calendar…", find_free_slots: "Checking availability…", lookup_contact: "Looking up the contact…",
+  list_events: "Looking at your calendar…", show_calendar: "Opening your calendar…", find_free_slots: "Checking availability…", lookup_contact: "Looking up the contact…", list_contacts: "Looking through your contacts…",
   find_common_slots: "Comparing both calendars…", show_meeting: "Opening the meeting…", show_person: "Looking them up…", show_canvas: "Putting the numbers together…",
   set_working_hours: "Updating your meeting hours…",
   save_contact: "Saving the contact…", remember: "Saving that…", forget: "Updating your notes…",
@@ -12,20 +13,23 @@ const STEPS = {
 };
 // Only short, exact phrases answer a confirm card. Anything longer goes to the assistant as a new instruction.
 const YES = /^(yes |ok |okay )?(confirm( it)?|yes|yep|yeah|sure|ok|okay|go ahead|do it|确认|确定|好的?|可以|是的?)( please)?$/i;
+const YES_CANCEL = /^((yes|yeah|yep|sure|ok|okay) )?(please )?cancel( it| (the |this |that )?meeting)?( please)?$/i; // on a card that cancels
 const NO = /^(never ?mind|no|no thanks|don'?t|stop|算了|不用了?|不要|取消操作)$/i;
 const END = /^(end (the )?(conversation|voice)|stop listening|结束对话)$/i;
 const EXAMPLES = ["What's on my calendar tomorrow?", "Book 30 minutes with Ava on Thursday afternoon", "Move my next meeting to later that day"];
 
 const CONFIRM_HOLD = 1200; // after a spoken "confirm", leave time for "…wait, make it five"
-const IDLE = { mode: "type", busy: false, pending: null, draft: "", recording: false, queue: [], changes: 0,
+const IDLE = { mode: "type", busy: false, pending: null, cut: [], // cut: cards answered in words, struck out later if it wasn't a yes
+  draft: "", recording: false, queue: [], changes: 0,
   turn: null, // the message being answered: {text, node}. More words before the answer arrives are added to it.
   talking: false, held: "", holdTimer: 0 };
-const state = { ...IDLE, queue: [] };
+const state = { ...IDLE, queue: [], cut: [] };
 let runs = 0;
 let threadId = localStorage.thread || newId();
 let info = { timezone: undefined, calendar: "" };
 
 function newId() { return (localStorage.thread = crypto.randomUUID()); }
+const isYes = (said) => YES.test(said) || (state.pending?.actions.every((a) => a.preview.kind === "cancel") && YES_CANCEL.test(said));
 const clean = (s) => s.replace(/[.!?。！？,，]+/gu, " ").replace(/\s+/g, " ").trim();
 
 /* ---------- the panel on the right ---------- */
@@ -47,12 +51,7 @@ function open() {
   $("welcome").hidden = true; $("conversation").hidden = $("dock").hidden = false; renderDock();
 }
 
-function rich(text) { // the model's light markdown: bold and bullets, nothing else
-  const box = el("div", "text cal");
-  text.replace(/^\s*[-*] /gm, "• ").split(/(\*\*[^*]+\*\*)/).forEach((p) =>
-    box.append(p.startsWith("**") && p.endsWith("**") && p.length > 4 ? el("b", "", p.slice(2, -2)) : p.replaceAll("`", "")));
-  return box;
-}
+function rich(text) { const box = el("div", "text cal"); box.innerHTML = markdown(text); return box; } // markdown() never lets HTML through
 
 function add(node) {
   const log = $("log");
@@ -89,24 +88,16 @@ function notice(text, label, action) {
   t.append(n); return add(t);
 }
 
-// Offered times become buttons. Looks only at the last sentence that lists several, so "It's at 3:00 PM now.
-// Would you like 4:00 or 4:30?" gives two. A range like 9–12 is not a choice.
-const DAY = "(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,? )?(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \\d{1,2},? )?(?:at )?";
-const TIME = new RegExp(DAY + "\\b\\d{1,2}(?::\\d\\d)?\\s?(?:AM|PM)\\b", "gi");
-function offered(text) {
-  if (!text.includes("?")) return [];
-  const sets = text.replaceAll("*", "").split(/(?<=[.?!])\s+/)
-    .filter((s) => !/\d\s*(AM|PM)?\s*[–-]\s*\d{1,2}(:\d\d)?\s*(AM|PM)/i.test(s))
-    .map((s) => [...new Set((s.match(TIME) || []).map((t) => t.trim().replace(/^at /, "")))]);
-  return sets.filter((l) => l.length >= 2 && l.length <= 6).pop() || [];
-}
-
-function choices(node, text) {
-  const list = offered(text); if (!list.length) return;
+// Times the assistant offers, checked by the server, become buttons. A click says the day too.
+function choices(node, times = [], text = "") {
+  if (!times.length) return;
+  const lang = /\p{Script=Han}/u.test(text) ? "zh-CN" : "en-US", day = times[0].slice(0, 10);
+  const label = (t, opts) => new Date(t.slice(0, 16) + "Z").toLocaleString(lang, { timeZone: "UTC", hour: "numeric", minute: "2-digit", hour12: true, ...opts });
+  const full = { weekday: "short", month: "short", day: "numeric" };
   const box = el("div", "choices");
-  list.forEach((t) => {
-    const b = el("button", "choice", t);
-    b.onclick = () => { b.classList.add("picked"); submit(t); };
+  times.forEach((t) => {
+    const b = el("button", "choice", label(t, times.every((x) => x.startsWith(day)) ? {} : full));
+    b.onclick = () => { b.classList.add("picked"); submit(label(t, full)); };
     box.append(b);
   });
   node.append(box); $("log").scrollTop = $("log").scrollHeight;
@@ -168,9 +159,10 @@ function confirmCard(pending) {
   return card;
 }
 
-// An answered or replaced card goes away; what it asked stays in the log, struck out unless it ran.
+// An answered card goes away; what it asked stays in the log, struck out unless it ran. Answered in words
+// (approved is undefined), only the result tells which, so it and the calendar stay as they are until then.
 function settleCards(approved) {
-  $("log").querySelectorAll(".confirm").forEach((c) => { if (!approved) c.parentElement.classList.add("cut"); c.remove(); });
+  $("log").querySelectorAll(".confirm").forEach((c) => { if (approved === false) c.parentElement.classList.add("cut"); else if (!approved) state.cut.push(c.parentElement); c.remove(); });
   $("log").querySelectorAll(".choice").forEach((b) => (b.disabled = true));
 }
 
@@ -217,7 +209,7 @@ async function run(body, label) {
   const many = body.approve && body.count > 1; // several changes: keep the view and reload it once at the end
   try {
     const out = await stream(body, (s) => { if (STEPS[s] && !stale()) what.textContent = STEPS[s]; },
-      (scene) => { if (stale() || many) return; moved = true; if (body.approve) panel.previews = []; panel.show(scene, { back: !body.approve }); });
+      (scene) => { if (stale() || many) return; moved = true; panel.previews = []; panel.show(scene, { back: !body.approve }); });
     // Don't answer over someone who is still talking: their next words may change the question.
     while (body.message && state.talking && !stale()) await new Promise((r) => setTimeout(r, 50));
     if (stale()) return;
@@ -235,12 +227,14 @@ async function run(body, label) {
 async function show(out, moved) {
   const did = (out.done || []).filter((d) => d.ok);
   state.pending = null;
+  if (!did.some((d) => d.tool === "cancel_meeting")) state.cut.forEach((n) => n.classList.add("cut"));
+  state.cut = [];
   if (did.length) {
     state.changes += did.length;
     did.forEach(doneLine);
     await panel.applied(!moved);
   }
-  if (out.reply) { const t = turn("assistant", out.reply); choices(t, out.reply); rate(t, out.run_id); }
+  if (out.reply) { const t = turn("assistant", out.reply); choices(t, out.times, out.reply); rate(t, out.run_id); }
   const q = showPending(out.pending);
   if (out.stale) await restore();
   if (moved && narrow.matches && !out.pending) notice("The details are below the chat.", "Show", () => $("scene").scrollIntoView({ behavior: "smooth" }));
@@ -273,7 +267,7 @@ function renderThread(t) {
     if (x.role === "done") return doneLine(x);
     if (x.role === "asked") { const q = turn("assistant", x.actions.map(question).join(" ")); q.classList.toggle("cut", !x.approved); return; }
     const n = turn(x.role, x.text, x.about);
-    if (x.role === "assistant" && i === t.items.length - 1 && !t.pending) choices(n, x.text);
+    if (x.role === "assistant" && i === t.items.length - 1 && !t.pending) choices(n, x.times, x.text);
   });
   if (t.items.length || t.pending) open();
   showPending(t.pending);
@@ -309,8 +303,8 @@ function submit(raw, about) {
     return run({ message: state.turn.text, amend: true, about: state.turn.about?.id }, "Thinking…");
   }
   const said = clean(text), node = turn("user", text, about);
-  if (state.pending && (YES.test(said) || NO.test(said))) return decide(YES.test(said));
-  state.pending = null; panel.preview([]); state.turn = { text, node, about };
+  if (state.pending && (isYes(said) || NO.test(said))) return decide(isYes(said));
+  state.pending = null; state.turn = { text, node, about };
   run({ message: text, about: about?.id }, "Thinking…");
 }
 
@@ -320,10 +314,10 @@ function spoken(text) {
   const held = state.held; state.held = ""; clearTimeout(state.holdTimer);
   if (!text && !held) return;
   if (END.test(clean(text))) return endVoice();
-  const all = !text ? held : held && YES.test(clean(text)) ? text : (held + " " + text).trim();
+  const all = !text ? held : held && isYes(clean(text)) ? text : (held + " " + text).trim();
   // The next words may have started before this transcript arrived ("Confirm." "Wait…"): take them together.
   if (voice.hearing) { state.held = all; state.talking = true; return showPartial(all); }
-  if (text && state.pending && !state.busy && YES.test(clean(all))) {
+  if (text && state.pending && !state.busy && isYes(clean(all))) {
     state.held = all; showPartial(all); state.holdTimer = setTimeout(() => spoken(""), CONFIRM_HOLD);
     return;
   }
@@ -346,7 +340,10 @@ function showPartial(text) {
 }
 
 const voice = new Voice({
-  started() { clearTimeout(state.holdTimer); }, // a held "confirm" waits for what comes next
+  started() { // a held "confirm" waits for what comes next; the words arrive once the sentence is finished
+    clearTimeout(state.holdTimer);
+    if (!state.recording) showPartial((state.held + " …").trim());
+  },
   partial(text) {
     if (state.recording) { const d = $("draft-text"); d.textContent = (state.draft + " " + text).trim(); delete d.dataset.empty; return; }
     state.talking = true; showPartial((state.held + " " + text).trim());
@@ -355,13 +352,13 @@ const voice = new Voice({
     if (!state.recording) return spoken(text);
     state.draft = (state.draft + " " + text).trim(); $("draft-text").textContent = state.draft || "Speak your message…";
   },
-  interrupted() { const last = [...$("log").querySelectorAll(".turn.now")].pop(); if (last?.querySelector(".text").textContent.includes("?") && !last.querySelector(".confirm")) last.classList.add("cut"); },
+  interrupted() { const last = [...$("log").querySelectorAll(".turn.now")].pop(); if (last?.querySelector(".text").textContent.match(/[?？]/) && !last.querySelector(".confirm")) last.classList.add("cut"); },
   change: renderDock,
   error(kind) { state.recording = state.talking = false; dropPartial(); setMode("type"); micProblem(kind); },
 });
 const dropPartial = () => $("partial")?.remove();
 
-function speak(text) { if (state.mode === "voice" && voice.on && $("speak").checked && text) voice.say(text.replace(/[*`_#]/g, "")); }
+function speak(text) { if (state.mode === "voice" && voice.on && $("speak").checked && text) voice.say(rich(text).textContent.trim()); }
 
 function micProblem(kind) {
   const text = { nokey: "Live voice needs an OpenAI key on the server. You can type here instead.", nomic: "No microphone found. You can type here instead.",
@@ -410,7 +407,7 @@ function renderDock() {
     bar.append(wave(), el("span", "label", label),
       btn("icon-btn", voice.muted ? "micoff" : "mic", "", () => voice.mute(!voice.muted), voice.muted ? "Unmute" : "Mute"),
       voice.muted ? btn("primary", "", "Resume mic", () => voice.mute(false)) : btn("primary", "", "End", endVoice));
-    const hint = voice.muted ? "Resume to keep talking." : voice.speaking ? "Speak to interrupt." : state.pending ? "Say “Confirm” or suggest another time." : "Press ⌘K to type instead.";
+    const hint = voice.muted ? "Resume to keep talking." : voice.speaking ? "Speak to interrupt." : state.pending ? "Say “yes” to go ahead, or tell me what to change." : "Press ⌘K to type instead.";
     dock.replaceChildren(bar, el("p", "hint", hint));
   } else if (state.mode === "dictate" && state.recording) {
     const bar = el("div", "bar draft"), top = el("div", "row"), t = el("span", "label", state.draft || "Speak your message…"); t.id = "draft-text"; if (!state.draft) t.dataset.empty = 1; top.style.margin = 0; top.append(wave(), t);
@@ -465,7 +462,7 @@ $("start-voice").onclick = () => setMode("voice"); $("start-dictate").onclick = 
 EXAMPLES.forEach((t) => { const b = el("button", "", t); b.append(icon("right")); b.onclick = () => submit(t); $("examples").append(b); });
 $("new").onclick = () => {
   voice.stop(); runs++; clearTimeout(state.holdTimer);
-  threadId = newId(); Object.assign(state, IDLE, { queue: [] });
+  threadId = newId(); Object.assign(state, IDLE, { queue: [], cut: [] });
   $("log").replaceChildren(); $("conversation").hidden = $("dock").hidden = true; $("welcome").hidden = false; panel.home(); status();
 };
 // Test mode runs everything on the mock cal.com. Switching starts over, so nothing carries from one calendar to the other.

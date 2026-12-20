@@ -7,3 +7,4 @@ evals/results/
 observability/langfuse.env
 .DS_Store
 .ruff_cache/
+web/node_modules/

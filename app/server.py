@@ -3,9 +3,10 @@
 POST /api/chat      {thread_id, message, amend?}   -> {reply, pending, run_id}
 POST /api/decision  {thread_id, approve, reason?, pending_id?} -> {reply, pending, run_id, done}
 POST /api/stream    either body above -> NDJSON: {"step": tool}* then {"result": ...} or {"error": ...}
-POST /api/voice     SDP offer                      -> SDP answer (live voice over WebRTC)
+POST /api/voice                                    -> {key, model, config}: a short-lived key for live voice
 GET  /api/thread?thread_id=...                     -> conversation so far, for reloads
 GET  /api/day?date=YYYY-MM-DD                      -> events that day (local time)
+GET  /api/contacts?q=&limit=&offset=               -> {total, items}: saved contacts, a page at a time
 POST /api/feedback  {run_id, score, comment?}      -> thumbs up/down on a reply
 """
 
@@ -23,7 +24,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -181,23 +182,31 @@ def stream(body: DecisionIn | ChatIn):
 
 
 @app.post("/api/voice")
-async def voice_session(request: Request):
-    """Start live voice: the body is the browser's SDP offer, the response is the SDP answer."""
+async def voice_session():
+    """Start live voice: a short-lived client key and the session config for the browser's Agents SDK."""
     if not voice.available():
         raise HTTPException(503, "Live voice needs OPENAI_API_KEY.")
-    offer = (await request.body()).decode()
     bot = assistant()
     try:
-        answer = await run_in_threadpool(voice.connect, get_settings(), bot.sched, offer)
+        return await run_in_threadpool(voice.client_key, get_settings(), bot.sched)
     except voice.VoiceError as e:
         log.warning("%s", e)
         raise HTTPException(502, "Live voice could not start.") from e
-    return PlainTextResponse(answer, media_type="application/sdp")
 
 
 @app.get("/api/thread")
 def thread(thread_id: str):
     return assistant().history(thread_id)
+
+
+@app.get("/api/contacts")
+def contacts(q: str = "", limit: int = 20, offset: int = 0):
+    """Saved contacts matching every word of q (name, email or role); with none, the closest names."""
+    db = assistant().sched.db
+    total, page = db.search_contacts(q, min(max(limit, 1), 100), max(offset, 0))
+    close = db.closest_contacts(q) if not total and q.strip() else []
+    item = lambda c: {"name": c.name, "email": c.email, "role": c.role, "phone": c.phone}  # noqa: E731
+    return {"total": total, "items": [item(c) for c in page], "closest": [item(c) for c in close]}
 
 
 @app.get("/api/day")

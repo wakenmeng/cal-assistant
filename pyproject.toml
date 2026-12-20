@@ -4,6 +4,8 @@ version = "0.1.0"
 description = "Conversational cal.com scheduling assistant (LangChain + LangGraph)"
 requires-python = ">=3.12"
 dependencies = [
+    "a2ui-agent-sdk==0.14.1",
+    "altair>=6.4",
     "fastapi>=0.168.3",
     "httpx>=0.29.0",
     "langchain>=1.0",
@@ -19,6 +21,7 @@ dependencies = [
     "pydantic-settings>=2.16.4",
     "python-dotenv>=1.2.4",
     "pyyaml>=6.0.5",
+    "rapidfuzz>=4.0.1",
     "uvicorn[standard]>=0.58.0",
 ]
 

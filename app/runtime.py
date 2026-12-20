@@ -21,7 +21,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph.message import REMOVE_ALL_MESSAGES
 from langgraph.types import Command
 
-from app.agent import build_agent, seed_demo, seed_demo_contacts
+from app.agent import ANSWERED_IN_WORDS, build_agent, seed_demo, seed_demo_contacts
 from app.cache import CachedCalClient
 from app.calcom import CalError, FakeCalClient, HttpCalClient
 from app.config import Settings
@@ -30,7 +30,6 @@ from app.display import Display
 from app.scheduling import GuardError, Scheduler
 
 WRITE_TOOLS = ("book_meeting", "cancel_meeting", "reschedule_meeting", "set_availability")
-NOT_CONFIRMED = "Not run: the user did not confirm this and said something else instead."
 
 
 class StepCallback(BaseCallbackHandler):
@@ -56,12 +55,30 @@ class TurnCancelled(Exception):
 @dataclass
 class Turn:
     before: list  # the conversation when the turn began
+    said: str = ""  # what the user had said when it began
     cancel: threading.Event = field(default_factory=threading.Event)
+
+
+def _writes(messages: list, before: list) -> list[ToolMessage]:
+    """Calendar writes that ran after `before`. Calls the guard refused (status "error") never ran."""
+    seen = {m.id for m in before}
+    return [m for m in messages if isinstance(m, ToolMessage) and m.name in WRITE_TOOLS and m.id not in seen
+            and m.status != "error"]
+
+
+def _rest(text: str, said: str) -> str:
+    """The words added since `said` (an amended message repeats the whole utterance)."""
+    return text[len(said):].strip() or text if text.startswith(said) else text
 
 
 def scene_of(m) -> dict | None:
     a = getattr(m, "artifact", None)
     return a if isinstance(a, dict) and "name" in a and "params" in a else None
+
+
+def offer_of(m) -> list[str] | None:
+    """The times of an offer_times call, whose text is the reply. None for anything else."""
+    return m.artifact["times"] if isinstance(m, ToolMessage) and m.name == "offer_times" and m.status != "error" and m.artifact else None
 
 
 def outcome(m: ToolMessage) -> dict:
@@ -139,28 +156,38 @@ class Assistant:
 
     def send(self, thread_id: str, text: str, on_step: Callable[[str], None] | None = None,
              amend: bool = False, on_scene: Callable[[dict], None] | None = None, about: str | None = None) -> dict:
-        """Send a user message. If a confirm card is open, the message replaces it: the action is
-        declined and the model gets the user's words ("make it 5 instead").
+        """Send a user message. If a confirm card is open, the message answers it: the model reads the
+        user's words, and runs the action on a yes ("yes, cancel the meeting") or drops it ("no, the other one").
 
         amend=True means the user kept talking after we thought they were done. `text` is the whole
-        message so far; the unfinished turn is cancelled, undone, and run again with it. This is safe
-        because a turn never writes to the calendar: writes only run from `decide`.
+        message so far; the unfinished turn is cancelled, undone, and run again with it. A turn that
+        already wrote to the calendar (booked, moved, opened hours) is kept instead, and the words go
+        in as a new message, so the history never loses a write that happened.
 
         about is the booking id of a meeting the user attached to the message from the panel."""
         if amend and (running := self._turns.get(thread_id)):
             running.cancel.set()
         with self._locks[thread_id]:
             last = self._turns.get(thread_id) if amend else None
+            if last and _writes(self._state(thread_id).values.get("messages", []), last.before):
+                last, text = None, text if not last.said else _rest(text, last.said)
             before = last.before if last else self._state(thread_id).values.get("messages", [])
-            turn = self._turns[thread_id] = Turn(before)
+            turn = self._turns[thread_id] = Turn(before, text)
             self._remember_card(thread_id, approved=False)
             # New input on a paused thread starts a fresh run, so an open card has to be closed by hand.
             asked = before[-1].tool_calls if before and isinstance(before[-1], AIMessage) else []
-            messages = [ToolMessage(NOT_CONFIRMED, tool_call_id=c["id"], name=c["name"], status="error") for c in asked]
+            messages = [ToolMessage(ANSWERED_IN_WORDS, tool_call_id=c["id"], name=c["name"], status="error") for c in asked]
             messages.append(self._about(text, about) if about else HumanMessage(text))
             if last:
                 messages = [RemoveMessage(id=REMOVE_ALL_MESSAGES), *before, *messages]
-            return self._run(thread_id, {"messages": messages}, on_step, turn.cancel, on_scene)
+            out = self._run(thread_id, {"messages": messages}, on_step, turn.cancel, on_scene)
+            after = self._state(thread_id).values["messages"]
+            out["done"] = [outcome(m) for m in _writes(after, before)]
+            # A card answered with a yes in words: the same action ran, so it isn't shown as declined.
+            ran = {m.tool_call_id for m in _writes(after, before) if outcome(m)["ok"]}
+            did = [c["args"] for m in after if isinstance(m, AIMessage) for c in m.tool_calls if c["id"] in ran]
+            self.sched.db.approve_cards([c["id"] for c in asked if c["args"] in did])
+            return out
 
     def _about(self, text: str, uid: str) -> HumanMessage:
         """The model reads the meeting's facts; the UI gets the user's own words and a card."""
@@ -211,7 +238,7 @@ class Assistant:
         with self._locks[thread_id]:
             open_ids = [i.id for t in self._state(thread_id).tasks for i in t.interrupts]
             if not open_ids or (pending_id and pending_id != open_ids[0]):
-                return {"reply": "Nothing is waiting for confirmation.", "pending": None, "run_id": None,
+                return {"reply": "Nothing is waiting for confirmation.", "times": [], "pending": None, "run_id": None,
                         "done": [], "stale": True}
             self._turns.pop(thread_id, None)  # an answered card is final: nothing to amend
             return self._resume(thread_id, approve, reason, on_step, on_scene)
@@ -253,8 +280,9 @@ class Assistant:
         return {"id": interrupts[0].id, "actions": actions}
 
     def _reply(self, messages, interrupts, run_id: str) -> dict:
-        last_ai = next((m for m in reversed(messages) if isinstance(m, AIMessage)), None)
-        return {"reply": last_ai.text if last_ai is not None else "", "pending": self._pending_card(interrupts),
+        times = offer_of(messages[-1]) if messages else None
+        last = messages[-1] if times else next((m for m in reversed(messages) if isinstance(m, AIMessage)), None)
+        return {"reply": last.text if last is not None else "", "times": times or [], "pending": self._pending_card(interrupts),
                 "run_id": run_id, "done": []}
 
     def history(self, thread_id: str) -> dict:
@@ -268,10 +296,12 @@ class Assistant:
                     items.append({"role": "user", "text": m.additional_kwargs.get("said", m.text),
                                   "about": m.additional_kwargs.get("about")})
             elif isinstance(m, AIMessage):
-                if m.text:
+                if m.text and not any(c["name"] == "offer_times" for c in m.tool_calls):
                     items.append({"role": "assistant", "text": m.text})
                 if cards := self.sched.db.get_cards([c["id"] for c in m.tool_calls]):
                     items.append({"role": "asked", "actions": cards, "approved": cards[0]["approved"]})
+            elif times := offer_of(m):
+                items.append({"role": "assistant", "text": m.text, "times": times})
             elif isinstance(m, ToolMessage) and m.name in WRITE_TOOLS:
                 if outcome(m)["ok"]:
                     items.append({"role": "done", **outcome(m)})

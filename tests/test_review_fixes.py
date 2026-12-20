@@ -125,9 +125,8 @@ def test_the_agent_is_told_the_result_is_unknown(net, sched):
     args = {"start": f"{TUE}T10:00", "attendee_name": "Jo", "attendee_email": "jo@acme.com"}
     model = ScriptedModel(script=[AIMessage("", tool_calls=[call("book_meeting", args, "1")]), AIMessage("Not sure.")])
     bot = Assistant(sched, build_agent(sched, model, checkpointer=InMemorySaver()))
-    assert bot.send("t", "book it")["pending"]
     net.drop_write = True
-    out = bot.decide("t", True)
+    out = bot.send("t", "book it")
     assert out["done"][0]["ok"] is False and out["done"][0]["text"].startswith("Unknown result")
     assert "Not booked" not in json.dumps(out["done"])
 

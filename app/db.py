@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-SCHEMA_VERSION = 6  # v6: actions also logs set_availability. v5: actions also logs edit_meeting. v4: cards (new table only). v2: bookings cache + sync_state (new tables only). v3: contacts.phone, .cal_username
+SCHEMA_VERSION = 7  # v7: contacts_fts search index. v6: actions also logs set_availability. v5: actions also logs edit_meeting. v4: cards (new table only). v2: bookings cache + sync_state (new tables only). v3: contacts.phone, .cal_username
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS owner (
@@ -103,6 +103,22 @@ CREATE TABLE IF NOT EXISTS sync_state (
     last_error   TEXT,
     last_error_at TEXT
 );
+
+-- Search over contacts (SQLite FTS5, trigram: matches any 3+ letters of a name, email or role, in any
+-- order of words). It mirrors the contacts table through the triggers below.
+CREATE VIRTUAL TABLE IF NOT EXISTS contacts_fts USING fts5 (
+    name, email, role, content = 'contacts', content_rowid = 'id', tokenize = 'trigram'
+);
+CREATE TRIGGER IF NOT EXISTS contacts_fts_insert AFTER INSERT ON contacts BEGIN
+    INSERT INTO contacts_fts (rowid, name, email, role) VALUES (new.id, new.name, new.email, new.role);
+END;
+CREATE TRIGGER IF NOT EXISTS contacts_fts_delete AFTER DELETE ON contacts BEGIN
+    INSERT INTO contacts_fts (contacts_fts, rowid, name, email, role) VALUES ('delete', old.id, old.name, old.email, old.role);
+END;
+CREATE TRIGGER IF NOT EXISTS contacts_fts_update AFTER UPDATE ON contacts BEGIN
+    INSERT INTO contacts_fts (contacts_fts, rowid, name, email, role) VALUES ('delete', old.id, old.name, old.email, old.role);
+    INSERT INTO contacts_fts (rowid, name, email, role) VALUES (new.id, new.name, new.email, new.role);
+END;
 """
 
 MAX_NOTES = 30
@@ -166,6 +182,8 @@ class Database:
                     DROP TABLE actions_old;
                     PRAGMA user_version = {SCHEMA_VERSION};
                     COMMIT;""")
+            if 1 <= version < 7:  # index the contacts saved before the search table existed
+                self.conn.execute("INSERT INTO contacts_fts (contacts_fts) VALUES ('rebuild')")
             self.conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     def _tx(self):
@@ -243,17 +261,50 @@ class Database:
         return self._contact(r) if r else None
 
     def find_contacts(self, query: str, limit: int = 5) -> list[Contact]:
-        """Exact name first, then names or roles containing the query."""
-        q = name_key(query)
-        like = "%" + q.replace("%", r"\%").replace("_", r"\_") + "%"
+        """Contacts matching every word of the query (name, email or role); if none do, the closest
+        names, so a typo still finds the person."""
+        found = self.search_contacts(query, limit)[1]
+        return found or self.closest_contacts(query, limit)
+
+    def search_contacts(self, query: str = "", limit: int = 20, offset: int = 0) -> tuple[int, list[Contact]]:
+        """(how many match, one page of them). Every word must appear in the name, email or role; an
+        exact name comes first, then names starting with the query, then A to Z. No query: everyone."""
+        words = name_key(query).split()
+        where, args = [], []
+        long_words = [w for w in words if len(w) >= 3]
+        if long_words:  # trigram index; quoted so punctuation in an email isn't read as FTS syntax
+            where.append("c.id IN (SELECT rowid FROM contacts_fts WHERE contacts_fts MATCH ?)")
+            args.append(" ".join('"' + w.replace('"', '""') + '"' for w in long_words))
+        for w in words:
+            if len(w) < 3:  # too short for trigrams
+                like = "%" + w.replace("%", r"\%").replace("_", r"\_") + "%"
+                where.append("(c.name_key LIKE ? ESCAPE '\\' OR lower(c.email) LIKE ? ESCAPE '\\' "
+                             "OR lower(coalesce(c.role, '')) LIKE ? ESCAPE '\\')")
+                args += [like, like, like]
+        cond = " AND ".join(where) or "1"
+        key = " ".join(words)
         with self.lock:
+            total = self.conn.execute(f"SELECT count(*) FROM contacts c WHERE {cond}", args).fetchone()[0]
             rows = self.conn.execute(
-                "SELECT *, (name_key = ?) AS exact FROM contacts "
-                "WHERE name_key LIKE ? ESCAPE '\\' OR lower(coalesce(role, '')) LIKE ? ESCAPE '\\' "
-                "ORDER BY exact DESC, updated_at DESC LIMIT ?",
-                (q, like, like, limit),
-            ).fetchall()
-        return [self._contact(r) for r in rows]
+                f"SELECT c.* FROM contacts c WHERE {cond} "
+                "ORDER BY (c.name_key = ?) DESC, (c.name_key LIKE ? || '%') DESC, c.name_key LIMIT ? OFFSET ?",
+                [*args, key, key, max(1, limit), max(0, offset)]).fetchall()
+        return total, [self._contact(r) for r in rows]
+
+    def closest_contacts(self, query: str, limit: int = 5, cutoff: int = 80) -> list[Contact]:
+        """Names that look like the query (RapidFuzz), best first: "Priyaa" finds Priya Patel."""
+        from rapidfuzz import fuzz, utils
+
+        q = utils.default_process(query)
+        if len(q) < 3:
+            return []
+
+        def score(name: str) -> float:  # the whole name, or any one word of it ("Jordon" ~ Jordan)
+            n = utils.default_process(name)
+            return max(fuzz.ratio(q, w) for w in [n, *n.split()])
+
+        scored = sorted(((score(c.name), c) for c in self.list_contacts()), key=lambda x: -x[0])
+        return [c for s, c in scored if s >= cutoff][:limit]
 
     def list_contacts(self) -> list[Contact]:
         with self.lock:
@@ -297,6 +348,10 @@ class Database:
         with self._tx() as c:
             c.executemany("INSERT OR REPLACE INTO cards (call_id, action, approved, at) VALUES (?, ?, ?, ?)",
                           [(k, json.dumps(v), int(approved), utcnow()) for k, v in cards.items()])
+
+    def approve_cards(self, call_ids: list[str]) -> None:
+        with self._tx() as c:
+            c.executemany("UPDATE cards SET approved = 1 WHERE call_id = ?", [(i,) for i in call_ids])
 
     def get_cards(self, call_ids: list[str]) -> list[dict]:
         marks = ",".join("?" * len(call_ids))

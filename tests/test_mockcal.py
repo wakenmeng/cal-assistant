@@ -168,8 +168,8 @@ def test_demo_seed_loads_meetings_contacts_and_public_calendars():
     assert any(e.owner == "sam" for e in state.event_types)
 
     db = Database()
-    assert seed_contacts(db) == 40 and seed_contacts(db) == 40  # idempotent
-    assert len(db.list_contacts()) == 40
+    assert seed_contacts(db) == 120 and seed_contacts(db) == 120  # idempotent
+    assert len(db.list_contacts()) == 120
     assert db.get_contact("Ava Chen").cal_username == "ava"
     assert len(db.find_contacts("Alex")) == 2  # two Alexes, so the agent has to ask which
     state.reset()
@@ -199,3 +199,30 @@ def test_demo_calendar_covers_a_year_either_side_four_days_a_week():
     # The same date gets the same meetings whichever day the mock starts.
     later = {(m.day, m.start, m.title) for m in plan(data, today + timedelta(days=3)) if m.day == date(2027, 3, 3)}
     assert later == {(m.day, m.start, m.title) for m in meetings if m.day == date(2027, 3, 3)}
+
+
+def test_shared_calendars_have_their_own_hours_and_meetings(client):
+    """demo.json people with a cal.com page: open times follow their hours, their own meetings and the
+    ones they have with the owner. People without one share nothing."""
+    import json
+
+    from mockcal.demo import their_meetings
+    from mockcal.server import DEMO_FILE, load_demo
+
+    load_demo()
+    people = json.loads(DEMO_FILE.read_text())["contacts"]
+    shared = [c for c in people if c.get("cal_username")]
+    assert 0 < len(shared) < len(people)  # some share a calendar, some don't
+    rivera = next(c for c in shared if c["name"] == "Alex Rivera")
+    day = "2030-06-25"  # a Tuesday after the mock clock
+    free = client.public_free(rivera["cal_username"], local(day, "00:00"), local(day, "23:59"), 30)
+    busy = their_meetings(rivera["cal_username"], rivera["calendar"], datetime.fromisoformat(day).date())
+    for a, b in busy:  # none of their own meetings shows as free
+        s = local(day, f"{a // 60:02d}:{a % 60:02d}")
+        assert not any(x <= s < y for x, y in free)
+    assert all(local(day, "09:00") <= x and y <= local(day, "17:00") for x, y in free)
+    # Two shared calendars don't look the same, and a day can differ from the next.
+    wong = next(c for c in shared if c["name"] == "Alex Wong")
+    assert free != client.public_free(wong["cal_username"], local(day, "00:00"), local(day, "23:59"), 30)
+    unshared = next(c for c in people if c["name"] == "Mia Torres")
+    assert "cal_username" not in unshared

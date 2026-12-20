@@ -13,72 +13,22 @@ always built here, from cal.com and the contacts table, so nothing on the panel 
   compare  the owner's day next to another person's, and when both are free
   meeting  one meeting
   person   one contact: details, past and coming meetings
-  canvas   a page the model composes from the blocks below, for everything else
+  canvas   a page the model composes itself in A2UI (app/canvas.py), for everything else
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
-from typing import Annotated, Any, Literal
+from inspect import signature
+from typing import Any
 
-from pydantic import BaseModel, Field
-
+from app import canvas
 from app.calcom import Booking, CalError, CalNotFound, Range, merge
 from app.db import Contact, name_key
 from app.scheduling import GuardError, Scheduler
 
 NEARBY = timedelta(days=60)  # how far to look for people and shared meetings
-
-
-# ---------- canvas blocks: the vocabulary the model composes with ----------
-# Blocks name a calculation instead of carrying numbers.
-
-class Stat(BaseModel):
-    """One big number."""
-    type: Literal["stat"]
-    metric: Literal["total_hours", "meeting_count", "longest_open_stretch"]
-    label: str = Field("", max_length=120)
-
-
-class Group(BaseModel):
-    label: str = Field(max_length=40)
-    title_contains: list[str] = Field(description="Words found in the meeting titles of this group")
-
-
-class Bars(BaseModel):
-    """Bar chart of meetings, split by person, title or day, or by your own groups of titles."""
-    type: Literal["bars"]
-    group_by: Literal["person", "title", "day", "custom"]
-    measure: Literal["hours", "meetings"] = "hours"
-    groups: list[Group] = Field(default_factory=list, description="Only for group_by=custom; the rest becomes Other")
-
-
-class Days(BaseModel):
-    """Each day as a strip of booked and open time, with its longest open stretch."""
-    type: Literal["days"]
-
-
-class Meetings(BaseModel):
-    """List of meetings, optionally only those whose title or attendee contains some words."""
-    type: Literal["meetings"]
-    contains: str = ""
-
-
-class Note(BaseModel):
-    """One or two sentences of explanation."""
-    type: Literal["note"]
-    text: str = Field(max_length=400)
-
-
-class Action(BaseModel):
-    """A button that sends a message to the assistant as the user."""
-    type: Literal["action"]
-    label: str = Field(max_length=40)
-    message: str = Field(max_length=200)
-
-
-Block = Annotated[Stat | Bars | Days | Meetings | Note | Action, Field(discriminator="type")]
 
 
 @dataclass
@@ -99,6 +49,10 @@ class Display:
                 "meeting": self.meeting, "person": self.person, "canvas": self.canvas}.get(name)
         if make is None:
             raise GuardError(f"Unknown view '{name}'.")
+        try:
+            signature(make).bind(**params)
+        except TypeError as e:  # wrong params, or a page saved by an older version
+            raise GuardError("This view can't be shown.") from e
         return make(**params)
 
     # ---------- pieces ----------
@@ -204,9 +158,20 @@ class Display:
             days[d] = days.get(d, 0) + 1
         return _scene("year", {"days": days}, year=int(year))
 
-    def people(self, query: str, found: tuple[list[Contact], list[Booking]] | None = None) -> dict:
+    def people(self, query: str, found: tuple[list[Contact], list[Booking]] | None = None,
+               limit: int | None = None, offset: int = 0) -> dict:
+        """People matching a name (a lookup), or with `limit`, one page of the saved contacts (a list)."""
+        total = None
+        if found is None and limit is not None:
+            total, contacts = self.sched.db.search_contacts(query, limit, offset)
+            try:
+                bookings = self._nearby()
+            except CalError:
+                bookings = []
+            found = (contacts, bookings)
         contacts, bookings = found or self.contacts(query)
-        return _scene("people", {"people": [self._card(c, bookings) for c in contacts]}, query=query)
+        data = {"people": [self._card(c, bookings) for c in contacts]} | ({"total": total} if total is not None else {})
+        return _scene("people", data, query=query, limit=limit, offset=offset or None)
 
     def mutual(self, person: str, lo: date, hi: date, minutes: int, move: str | None = None) -> Mutual:
         """When both people are open. `theirs` is None if only the owner's calendar is readable.
@@ -292,81 +257,56 @@ class Display:
             "coming": [self.event(b) for b in with_them if b.end > now][:5],
             "past": [self.event(b) for b in reversed(with_them) if b.end <= now][:5]}, name=name)
 
-    def canvas(self, title: str, start: str, end: str, blocks: list) -> dict:
-        lo, hi = self.sched.parse_day(start), self.sched.parse_day(end)
-        bookings = self.sched.bookings_between(lo, hi)
-        parsed = [b if isinstance(b, BaseModel) else _BlockHolder(block=b).block for b in blocks][:8]
-        out = [self._fill(b, bookings, lo, hi) for b in parsed]
-        return _scene("canvas", {"blocks": out}, title=title[:80], start=start, end=end,
-                      blocks=[b.model_dump() for b in parsed])
+    def canvas(self, title: str, start: str | None = None, end: str | None = None, ui: str = "",
+               groups: list[canvas.Group | dict] | None = None) -> dict:
+        """Without dates the page is only about the saved contacts."""
+        groups = [canvas.Group.model_validate(g) for g in groups or []]
+        start, end = start or end, end or start
+        data: dict[str, Any] = {}
+        if start:
+            data |= self._meeting_tables(self.sched.parse_day(start), self.sched.parse_day(end), groups)
+        elif used := canvas.NEEDS_DATES.search(ui):
+            raise GuardError(f"Give start_date and end_date to use $/{used[1]}.")
+        if not start or "contact" in ui:
+            contacts = []
+            for c in self.sched.db.list_contacts():
+                role, company = canvas.about(c.role)
+                contacts.append({"name": c.name, "role": role, "company": company, "group": self._group(c.role or "", groups)})
+            data |= {"contact_count": len(contacts), "contacts": contacts}
+        return _scene("canvas", {"messages": canvas.compose(ui, data), "summary": canvas.summary(data)},
+                      title=title[:80], start=start, end=end, ui=ui, groups=[g.model_dump() for g in groups] or None)
 
-    # ---------- canvas calculations ----------
+    def _meeting_tables(self, lo: date, hi: date, groups: list[canvas.Group]) -> dict:
+        tz, bookings = self.sched.tz, self.sched.bookings_between(lo, hi)
+        roles = {c.email.lower(): canvas.about(c.role)[0] for c in self.sched.db.list_contacts()}
+        meetings = [{"title": b.title, "person": ", ".join(a.name or a.email for a in b.guests) or "Only you",
+                     "role": next((roles.get(a.email.lower(), "Unknown") for a in b.guests), "Only you"),
+                     "group": self._group(b.title, groups)} | canvas.row(b.start.astimezone(tz), b.end.astimezone(tz))
+                    for b in sorted(bookings, key=lambda b: b.start)]
+        open_time = [canvas.row(s, e) for s, e in self._open_time(bookings, lo, hi)]
+        return {"meeting_count": len(meetings), "total_hours": round(sum(b.minutes for b in bookings) / 60, 2),
+                "longest_open": max(open_time, key=lambda r: r["hours"], default={"day": "None", "when": "", "hours": 0}),
+                "meetings": meetings, "open_time": open_time}
 
-    def _fill(self, b: BaseModel, bookings: list[Booking], lo: date, hi: date) -> dict:
-        out = b.model_dump()
-        if isinstance(b, Stat):
-            if b.metric == "total_hours":
-                out["value"] = _hours(sum(x.minutes for x in bookings))
-            elif b.metric == "meeting_count":
-                out["value"] = f"{len(bookings)} meeting{'' if len(bookings) == 1 else 's'}"
-            else:
-                best = self._open_days(bookings, lo, hi)[:1]
-                out["value"] = datetime.fromisoformat(best[0]["date"]).strftime("%A") if best else "None"
-                if best:
-                    g = [datetime.fromisoformat(x).strftime("%-I:%M %p") for x in best[0]["gap"]]
-                    out["label"] = f"{g[0]} to {g[1]} is open"
-        elif isinstance(b, Bars):
-            totals: dict[str, int] = {}
-            for x in bookings:
-                for key in self._keys(b, x):
-                    totals[key] = totals.get(key, 0) + (x.minutes if b.measure == "hours" else 1)
-            rows = list(totals.items()) if b.group_by == "day" else sorted(totals.items(), key=lambda r: -r[1])[:8]
-            out["rows"] = [{"label": k, "value": v, "text": _hours(v, short=True) if b.measure == "hours" else str(v)}
-                           for k, v in rows]
-        elif isinstance(b, Days):
-            out["hours"], out["rows"] = self.hours(), sorted(self._open_days(bookings, lo, hi)[:7], key=lambda r: r["date"])
-        elif isinstance(b, Meetings):
-            q = b.contains.lower()
-            hits = [x for x in bookings if q in x.title.lower() or any(q in (a.name + a.email).lower() for a in x.attendees)]
-            out["events"], out["more"] = [self.event(x) for x in hits[:8]], max(0, len(hits) - 8)
+    @staticmethod
+    def _group(text: str, groups: list[canvas.Group]) -> str | None:
+        t = text.lower()
+        return next((g.label for g in groups if any(w.lower() in t for w in g.title_contains if w)), "Other") if groups else None
+
+    def _open_time(self, bookings: list[Booking], lo: date, hi: date) -> list[Range]:
+        """The gaps between meetings on weekdays from now on, within the owner's day."""
+        tz, (first, last), out = self.sched.tz, self.hours(), []
+        now = self.sched.now().astimezone(tz)
+        for n in range((hi - lo).days + 1):
+            d = lo + timedelta(days=n)
+            if d.weekday() >= 5:
+                continue
+            at, close = max(datetime.combine(d, time(first), tz), now), datetime.combine(d, time(last), tz)
+            for s, e in [*sorted((b.start.astimezone(tz), b.end.astimezone(tz)) for b in bookings), (close, close)]:
+                if min(s, close) > at:
+                    out.append((at, min(s, close)))
+                at = max(at, e)
         return out
-
-    def _keys(self, b: Bars, x: Booking) -> list[str]:
-        if b.group_by == "person":
-            return [a.name or a.email for a in x.attendees] or ["No attendee"]
-        if b.group_by == "day":
-            return [x.start.astimezone(self.sched.tz).strftime("%a %b %-d")]
-        if b.group_by == "title":
-            return [x.title]
-        t = x.title.lower()
-        return [next((g.label for g in b.groups if any(w.lower() in t for w in g.title_contains if w)), "Other")]
-
-    def _open_days(self, bookings: list[Booking], lo: date, hi: date) -> list[dict]:
-        """Weekdays from now on, with the longest open stretch in the owner's day."""
-        tz, (first, last), rows = self.sched.tz, self.hours(), []
-        d = max(lo, self.sched.now().astimezone(tz).date())
-        while d <= hi:
-            if d.weekday() < 5:
-                at = max(datetime.combine(d, time(first), tz), self.sched.now().astimezone(tz))
-                close = datetime.combine(d, time(last), tz)
-                todays = sorted((x for x in bookings if x.start.astimezone(tz).date() == d), key=lambda x: x.start)
-                best = (at, at)
-                for s, e in [*((x.start, x.end) for x in todays), (close, close)]:
-                    s = min(s.astimezone(tz), close)
-                    if s - at > best[1] - best[0]:
-                        best = (at, s)
-                    at = max(at, e.astimezone(tz))
-                if best[1] > best[0]:
-                    rows.append({"date": d.isoformat(), "gap": [self.sched.local_iso(x) for x in best],
-                                 "text": _hours(int((best[1] - best[0]).total_seconds() // 60), short=True) + " open",
-                                 "minutes": (best[1] - best[0]).total_seconds() // 60,
-                                 "events": [self.event(x) for x in todays]})
-            d += timedelta(days=1)
-        return sorted(rows, key=lambda r: -r["minutes"])
-
-
-class _BlockHolder(BaseModel):
-    block: Block
 
 
 def week_of(d: date) -> tuple[date, date]:
@@ -377,23 +317,3 @@ def week_of(d: date) -> tuple[date, date]:
 
 def _scene(scene: str, data: dict, /, **params) -> dict:
     return {"name": scene, "params": {k: v for k, v in params.items() if v is not None}, "data": data}
-
-
-def _hours(minutes: int, short: bool = False) -> str:
-    n = f"{minutes / 60:.1f}".removesuffix(".0")
-    return f"{n} h" if short else f"{n} hour{'' if n == '1' else 's'}"
-
-
-def canvas_text(scene: dict) -> str:
-    """The computed numbers, so the model can talk about what it just drew."""
-    lines = []
-    for b in scene["data"]["blocks"]:
-        if b["type"] == "stat":
-            lines.append(f"{b['metric']}: {b['value']}" + (f" ({b['label']})" if b["metric"] == "longest_open_stretch" else ""))
-        elif b["type"] == "bars":
-            lines.append(f"{b['measure']} by {b['group_by']}: " + (", ".join(f"{r['label']} {r['text']}" for r in b["rows"]) or "nothing"))
-        elif b["type"] == "days":
-            lines.append("longest open stretch: " + "; ".join(f"{r['date']} {r['gap'][0][11:]}-{r['gap'][1][11:]}" for r in b["rows"]))
-        elif b["type"] == "meetings":
-            lines.append(f"{len(b['events']) + b['more']} meetings listed")
-    return "\n".join(lines)

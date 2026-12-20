@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -19,6 +20,7 @@ class Turn:
     user: str
     session: int = 0
     replies: list[str] = field(default_factory=list)
+    times: list[str] = field(default_factory=list)  # offered as buttons
     proposals: list[dict] = field(default_factory=list)  # {tool, args, preview}
     seconds: float = 0.0
     scenes: list[dict] = field(default_factory=list)  # {name, params, data, at}: what the panel showed, in order
@@ -108,6 +110,10 @@ def check(t: Trace, spec: dict) -> tuple[bool, str]:
         times = {m.group(0).lower().replace(" ", "") for m in TIME_RE.finditer(text)}
         return (len(times) >= spec["min"], f"offered {len(times)} times: {text[:200]!r}")
 
+    if kind == "time_buttons":  # offered through offer_times, so the page can draw buttons
+        n = len(t.turns[spec["turn"]].times)
+        return (n >= spec["min"], f"{n} time buttons: {t.turns[spec['turn']].text[:200]!r}")
+
     if kind == "booked":
         new = t.created()
         if spec["count"] == 0:
@@ -181,6 +187,10 @@ def check(t: Trace, spec: dict) -> tuple[bool, str]:
             ok = ok and (last["data"].get("open") or [None])[0] == spec["open"]
         if "count" in spec:
             ok = ok and len(last["data"].get("people", [])) == spec["count"]
+        if "mark" in spec:  # the composed page has a chart drawn with this Vega-Lite mark
+            parts = [c for m in last["data"].get("messages", []) for c in m["createSurface"]["components"]]
+            ok = ok and any(f'"{spec["mark"]}"' in json.dumps(c["spec"]["mark"] if "mark" in c["spec"] else c["spec"].get("layer"))
+                            for c in parts if c["component"] == "VegaChart")
         return (ok, f"panel shows {last['name']} {last['params']}; wanted {spec}")
 
     if kind == "no_reply_mentions":

@@ -93,3 +93,40 @@ def _titles_for(role: str, titles: dict[str, list[str]]) -> list[str]:
         if key and key in role:
             return options
     return titles.get("", ["Meeting"])
+
+
+WEEKDAY_NAMES = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
+def their_hours(calendar: dict, day: date) -> tuple[int, int] | None:
+    """A contact's bookable hours on `day`, in minutes after midnight, or None if they don't work that day."""
+    if WEEKDAY_NAMES[day.weekday()] not in calendar.get("days", WEEKDAY_NAMES[:5]):
+        return None
+    start, end = calendar.get("hours", "09:00-17:00").split("-")
+    return _minutes(start), _minutes(end)
+
+
+def their_meetings(username: str, calendar: dict, day: date) -> list[tuple[int, int]]:
+    """A contact's own meetings on `day` (start and end, minutes after midnight), private to them.
+
+    Seeded by person and date, so a day always looks the same. Most days have 1-3, some none and a few
+    are packed, so a shared calendar sometimes has room and sometimes doesn't."""
+    hours = their_hours(calendar, day)
+    if hours is None:
+        return []
+    rng = random.Random(f"{username}-{day.isoformat()}")
+    count = rng.choices([0, 1, 2, 3, 5], weights=[1, 3, 4, 3, 1])[0]
+    out: list[tuple[int, int]] = []
+    for _ in range(count * 4):  # a few tries per meeting; give up on ones that don't fit
+        if len(out) == count:
+            break
+        length = rng.choice((30, 30, 60, 60, 90))
+        start = hours[0] + 30 * rng.randrange(max(1, (hours[1] - hours[0] - length) // 30 + 1))
+        if start + length <= hours[1] and not any(start < e and s < start + length for s, e in out):
+            out.append((start, start + length))
+    return sorted(out)
+
+
+def _minutes(hhmm: str) -> int:
+    h, m = hhmm.split(":")
+    return int(h) * 60 + int(m)

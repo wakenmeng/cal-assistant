@@ -1,19 +1,37 @@
 {
-  "_about": "Test data for local runs on the mock. Fictional people and companies. 'meetings' are placed relative to today ('day' counts weekdays, 0 = today or the next weekday). 'recurring' and 'generate' fill a year before and after today: the same week always gets the same meetings, and every week has meetings on at least 4 weekdays.",
+  "_about": "Test data for local runs on the mock. Fictional people and companies. 'meetings' are placed relative to today ('day' counts weekdays, 0 = today or the next weekday). 'recurring' and 'generate' fill a year before and after today: the same week always gets the same meetings, and every week has meetings on at least 4 weekdays. A contact with a 'cal_username' shares a public cal.com page: 'calendar' gives their bookable hours (and days, if not Mon-Fri), and their own meetings are generated per day (mockcal/demo.py, their_meetings) on top of the ones they have with the owner. Like real cal.com, only their open times are visible, never their meetings. Contacts without a cal_username share nothing.",
   "contacts": [
     {
       "name": "Ava Chen",
       "email": "ava@acme.com",
       "role": "design lead at Acme",
       "phone": "+1 415 555 0101",
-      "cal_username": "ava"
+      "cal_username": "ava",
+      "calendar": {
+        "hours": "09:00-17:00",
+        "days": [
+          "mon",
+          "tue",
+          "wed",
+          "thu"
+        ]
+      }
     },
     {
       "name": "Sam Lee",
       "email": "sam@northwind.io",
       "role": "investor",
       "phone": "+1 650 555 0102",
-      "cal_username": "sam"
+      "cal_username": "sam",
+      "calendar": {
+        "hours": "09:00-17:00",
+        "days": [
+          "mon",
+          "tue",
+          "wed",
+          "thu"
+        ]
+      }
     },
     {
       "name": "Priya Patel",
@@ -28,12 +46,20 @@
     {
       "name": "Alex Rivera",
       "email": "alex.rivera@acme.com",
-      "role": "engineer at Acme"
+      "role": "engineer at Acme",
+      "cal_username": "alex-rivera",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
     },
     {
       "name": "Alex Wong",
       "email": "alex@umbrella.co",
-      "role": "customer at Umbrella"
+      "role": "customer at Umbrella",
+      "cal_username": "alex-wong",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
     },
     {
       "name": "Mia Torres",
@@ -43,37 +69,77 @@
     {
       "name": "Noah Becker",
       "email": "noah@stonebridge.vc",
-      "role": "partner at Stonebridge Capital"
+      "role": "partner at Stonebridge Capital",
+      "cal_username": "noah-becker",
+      "calendar": {
+        "hours": "08:00-16:00"
+      }
     },
     {
       "name": "Lena Fischer",
       "email": "lena@harborlabs.ai",
-      "role": "CTO at Harbor Labs"
+      "role": "CTO at Harbor Labs",
+      "cal_username": "lena-fischer",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
     },
     {
       "name": "Omar Haddad",
       "email": "omar@coralbay.co",
-      "role": "customer at Coral Bay"
+      "role": "customer at Coral Bay",
+      "cal_username": "omar-haddad",
+      "calendar": {
+        "hours": "09:00-17:00",
+        "days": [
+          "mon",
+          "tue",
+          "wed",
+          "thu"
+        ]
+      }
     },
     {
       "name": "Grace Liu",
       "email": "grace@fernhill.dev",
-      "role": "customer at Fernhill"
+      "role": "customer at Fernhill",
+      "cal_username": "grace-liu",
+      "calendar": {
+        "hours": "09:00-17:00",
+        "days": [
+          "mon",
+          "tue",
+          "wed",
+          "thu"
+        ]
+      }
     },
     {
       "name": "Ethan Brooks",
       "email": "ethan.brooks@quillworks.com",
-      "role": "customer at Quillworks"
+      "role": "customer at Quillworks",
+      "cal_username": "ethan-brooks",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
     },
     {
       "name": "Sofia Rossi",
       "email": "sofia@tidewater.org",
-      "role": "advisor"
+      "role": "advisor",
+      "cal_username": "sofia-rossi",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
     },
     {
       "name": "Daniel Park",
       "email": "daniel.park@acme.com",
-      "role": "product manager at Acme"
+      "role": "product manager at Acme",
+      "cal_username": "daniel-park",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
     },
     {
       "name": "Hana Sato",
@@ -83,7 +149,11 @@
     {
       "name": "Marcus Reed",
       "email": "marcus@globex.com",
-      "role": "sales lead at Globex"
+      "role": "sales lead at Globex",
+      "cal_username": "marcus-reed",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
     },
     {
       "name": "Chloe Martin",
@@ -98,27 +168,47 @@
     {
       "name": "Isabel Cruz",
       "email": "isabel@umbrella.co",
-      "role": "account manager at Umbrella"
+      "role": "account manager at Umbrella",
+      "cal_username": "isabel-cruz",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
     },
     {
       "name": "Tom Walsh",
       "email": "tom@lumenhq.com",
-      "role": "engineering candidate"
+      "role": "engineering candidate",
+      "cal_username": "tom-walsh",
+      "calendar": {
+        "hours": "08:30-15:00"
+      }
     },
     {
       "name": "Yuki Tanaka",
       "email": "yuki@kitelabs.io",
-      "role": "engineer, contractor"
+      "role": "engineer, contractor",
+      "cal_username": "yuki-tanaka",
+      "calendar": {
+        "hours": "08:30-15:00"
+      }
     },
     {
       "name": "Fatima Ali",
       "email": "fatima@meridianhealth.org",
-      "role": "customer at Meridian Health"
+      "role": "customer at Meridian Health",
+      "cal_username": "fatima-ali",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
     },
     {
       "name": "Ben Carter",
       "email": "ben@orchardpay.com",
-      "role": "partner at Orchard Pay"
+      "role": "partner at Orchard Pay",
+      "cal_username": "ben-carter",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
     },
     {
       "name": "Nora Kim",
@@ -128,17 +218,29 @@
     {
       "name": "Leo Romano",
       "email": "leo@ledgerly.co",
-      "role": "accountant at Ledgerly"
+      "role": "accountant at Ledgerly",
+      "cal_username": "leo-romano",
+      "calendar": {
+        "hours": "08:00-16:00"
+      }
     },
     {
       "name": "Zara Ahmed",
       "email": "zara@brightline.io",
-      "role": "platform lead at Brightline Ventures"
+      "role": "platform lead at Brightline Ventures",
+      "cal_username": "zara-ahmed",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
     },
     {
       "name": "Victor Huang",
       "email": "victor@harborlabs.ai",
-      "role": "engineer at Harbor Labs"
+      "role": "engineer at Harbor Labs",
+      "cal_username": "victor-huang",
+      "calendar": {
+        "hours": "08:00-16:00"
+      }
     },
     {
       "name": "Emma Novak",
@@ -148,17 +250,29 @@
     {
       "name": "Kofi Mensah",
       "email": "kofi@coralbay.co",
-      "role": "CTO at Coral Bay"
+      "role": "CTO at Coral Bay",
+      "cal_username": "kofi-mensah",
+      "calendar": {
+        "hours": "09:30-17:30"
+      }
     },
     {
       "name": "Julia Weber",
       "email": "julia@quillworks.com",
-      "role": "product lead at Quillworks"
+      "role": "product lead at Quillworks",
+      "cal_username": "julia-weber",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
     },
     {
       "name": "Diego Santos",
       "email": "diego@lumenhq.com",
-      "role": "design candidate"
+      "role": "design candidate",
+      "cal_username": "diego-santos",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
     },
     {
       "name": "Amara Okafor",
@@ -168,66 +282,789 @@
     {
       "name": "Henry Wu",
       "email": "henry@stonebridge.vc",
-      "role": "analyst at Stonebridge Capital"
+      "role": "analyst at Stonebridge Capital",
+      "cal_username": "henry-wu",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
     },
     {
       "name": "Clara Jensen",
       "email": "clara@meridianhealth.org",
-      "role": "IT director at Meridian Health"
+      "role": "IT director at Meridian Health",
+      "cal_username": "clara-jensen",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
     },
     {
       "name": "Max Muller",
       "email": "max@orchardpay.com",
-      "role": "engineer at Orchard Pay"
+      "role": "engineer at Orchard Pay",
+      "cal_username": "max-muller",
+      "calendar": {
+        "hours": "08:30-15:00"
+      }
     },
     {
       "name": "Rosa Delgado",
       "email": "rosa@globex.com",
-      "role": "procurement at Globex"
+      "role": "procurement at Globex",
+      "cal_username": "rosa-delgado",
+      "calendar": {
+        "hours": "09:00-17:00",
+        "days": [
+          "mon",
+          "tue",
+          "wed",
+          "thu"
+        ]
+      }
     },
     {
       "name": "Ivan Petrov",
       "email": "ivan@initech.com",
-      "role": "security reviewer at Initech"
+      "role": "security reviewer at Initech",
+      "cal_username": "ivan-petrov",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
     },
     {
       "name": "Layla Hassan",
       "email": "layla@kitelabs.io",
-      "role": "recruiter, contractor"
+      "role": "recruiter, contractor",
+      "cal_username": "layla-hassan",
+      "calendar": {
+        "hours": "08:30-15:00"
+      }
     },
     {
       "name": "Owen Price",
       "email": "owen@northwind.io",
-      "role": "partner at Northwind"
+      "role": "partner at Northwind",
+      "cal_username": "owen-price",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
     },
     {
       "name": "Mei Chen",
       "email": "mei@ledgerly.co",
       "role": "bookkeeper at Ledgerly"
+    },
+    {
+      "name": "Jon Bauer",
+      "email": "jon@pinecrest.vc",
+      "role": "investor at Pinecrest Partners"
+    },
+    {
+      "name": "John Baker",
+      "email": "john.baker@atlasfreight.com",
+      "role": "customer at Atlas Freight",
+      "cal_username": "john-baker",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Kevin Chen",
+      "email": "kevin.chen@harborlabs.ai",
+      "role": "engineer at Harbor Labs",
+      "cal_username": "kevin-chen",
+      "calendar": {
+        "hours": "08:00-16:00",
+        "days": [
+          "mon",
+          "tue",
+          "wed",
+          "thu"
+        ]
+      }
+    },
+    {
+      "name": "Kevin Cheng",
+      "email": "kevin@bluewater.io",
+      "role": "CTO at Bluewater",
+      "cal_username": "kevin-cheng",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Nadia Nakamura",
+      "email": "nadia.nakamura@globex.com",
+      "role": "sales lead at Globex",
+      "phone": "+1 650 555 0119",
+      "cal_username": "nadia-nakamura",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Rania Walker",
+      "email": "rania.walker@gmail.com",
+      "role": "advisor",
+      "cal_username": "rania-walker",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Darius Gupta",
+      "email": "darius@bluewater.io",
+      "role": "engineer at Bluewater",
+      "phone": "+1 212 555 0188"
+    },
+    {
+      "name": "Yara Ortiz",
+      "email": "yara.ortiz@northwind.io",
+      "role": "account manager at Northwind",
+      "phone": "+1 415 555 0157",
+      "cal_username": "yara-ortiz",
+      "calendar": {
+        "hours": "09:30-17:30",
+        "days": [
+          "mon",
+          "tue",
+          "wed",
+          "thu"
+        ]
+      }
+    },
+    {
+      "name": "Andre Kowalski",
+      "email": "andre@orchardpay.com",
+      "role": "engineer at Orchard Pay",
+      "cal_username": "andre-kowalski",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Nils Lopez",
+      "email": "nils@ledgerly.co",
+      "role": "accountant at Ledgerly",
+      "cal_username": "nils-lopez",
+      "calendar": {
+        "hours": "09:30-17:30"
+      }
+    },
+    {
+      "name": "Celine Watts",
+      "email": "celine.watts@gmail.com",
+      "role": "engineering candidate",
+      "cal_username": "celine-watts",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Erin Baker",
+      "email": "erin@stonebridge.vc",
+      "role": "partner at Stonebridge Capital",
+      "phone": "+1 408 555 0187",
+      "cal_username": "erin-baker",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Joy Nakamura",
+      "email": "joy.nakamura@gmail.com",
+      "role": "engineering candidate"
+    },
+    {
+      "name": "Aaron Nakamura",
+      "email": "aaron.nakamura@kitelabs.io",
+      "role": "designer, contractor",
+      "cal_username": "aaron-nakamura",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Eli Sokolov",
+      "email": "eli@acme.com",
+      "role": "product manager at Acme",
+      "cal_username": "eli-sokolov",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Wes Varga",
+      "email": "wes.varga@bluewater.io",
+      "role": "CTO at Bluewater",
+      "cal_username": "wes-varga",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Malik Taylor",
+      "email": "malik.taylor@ledgerly.co",
+      "role": "accountant at Ledgerly"
+    },
+    {
+      "name": "Tariq Taylor",
+      "email": "tariq.taylor@gmail.com",
+      "role": "engineering candidate",
+      "phone": "+1 415 555 0139"
+    },
+    {
+      "name": "Gus Taylor",
+      "email": "gus@stonebridge.vc",
+      "role": "investor at Stonebridge Capital",
+      "phone": "+1 415 555 0135",
+      "cal_username": "gus-taylor",
+      "calendar": {
+        "hours": "08:30-15:00"
+      }
+    },
+    {
+      "name": "Sean Stone",
+      "email": "sean.stone@bluewater.io",
+      "role": "CTO at Bluewater",
+      "phone": "+1 212 555 0169",
+      "cal_username": "sean-stone",
+      "calendar": {
+        "hours": "10:00-18:00"
+      }
+    },
+    {
+      "name": "Dmitri Gupta",
+      "email": "dmitri.gupta@bluewater.io",
+      "role": "CTO at Bluewater",
+      "cal_username": "dmitri-gupta",
+      "calendar": {
+        "hours": "08:30-15:00"
+      }
+    },
+    {
+      "name": "Maya Nakamura",
+      "email": "maya.nakamura@saltwater.law",
+      "role": "lawyer at Saltwater Legal",
+      "cal_username": "maya-nakamura",
+      "calendar": {
+        "hours": "08:00-16:00"
+      }
+    },
+    {
+      "name": "Priscilla Oliveira",
+      "email": "priscilla.oliveira@brightline.io",
+      "role": "investor at Brightline Ventures"
+    },
+    {
+      "name": "Tobias Ortiz",
+      "email": "tobias.ortiz@sparrowhealth.com",
+      "role": "sales lead at Sparrow Health",
+      "phone": "+1 510 555 0142",
+      "cal_username": "tobias-ortiz",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Cyrus Jansen",
+      "email": "cyrus@ledgerly.co",
+      "role": "accountant at Ledgerly",
+      "phone": "+1 212 555 0191"
+    },
+    {
+      "name": "Kenji Dubois",
+      "email": "kenji.dubois@gmail.com",
+      "role": "product candidate",
+      "phone": "+1 650 555 0106",
+      "cal_username": "kenji-dubois",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Peter Quinn",
+      "email": "peter@acme.com",
+      "role": "product manager at Acme",
+      "cal_username": "peter-quinn",
+      "calendar": {
+        "hours": "10:00-18:00"
+      }
+    },
+    {
+      "name": "Felix Evans",
+      "email": "felix@pinecrest.vc",
+      "role": "partner at Pinecrest Partners",
+      "cal_username": "felix-evans",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Esther Shah",
+      "email": "esther.shah@brightline.io",
+      "role": "investor at Brightline Ventures"
+    },
+    {
+      "name": "Aisha Bauer",
+      "email": "aisha@kitelabs.io",
+      "role": "recruiter",
+      "phone": "+1 510 555 0126",
+      "cal_username": "aisha-bauer",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Helena Singh",
+      "email": "helena.singh@gmail.com",
+      "role": "design candidate"
+    },
+    {
+      "name": "Xavier Taylor",
+      "email": "xavier.taylor@ledgerly.co",
+      "role": "accountant at Ledgerly"
+    },
+    {
+      "name": "Zoe Costa",
+      "email": "zoe.costa@tidewater.org",
+      "role": "board member"
+    },
+    {
+      "name": "Simone Osei",
+      "email": "simone@atlasfreight.com",
+      "role": "customer at Atlas Freight",
+      "phone": "+1 510 555 0103"
+    },
+    {
+      "name": "Caleb Silva",
+      "email": "caleb@bluewater.io",
+      "role": "CTO at Bluewater",
+      "cal_username": "caleb-silva",
+      "calendar": {
+        "hours": "10:00-18:00",
+        "days": [
+          "mon",
+          "tue",
+          "wed",
+          "thu"
+        ]
+      }
+    },
+    {
+      "name": "Ruth Chen",
+      "email": "ruth@saltwater.law",
+      "role": "lawyer at Saltwater Legal",
+      "cal_username": "ruth-chen",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Anya Taylor",
+      "email": "anya@meridianhealth.org",
+      "role": "customer at Meridian Health",
+      "phone": "+1 415 555 0103",
+      "cal_username": "anya-taylor",
+      "calendar": {
+        "hours": "08:00-16:00"
+      }
+    },
+    {
+      "name": "Elena Ibrahim",
+      "email": "elena@ledgerly.co",
+      "role": "accountant at Ledgerly",
+      "cal_username": "elena-ibrahim",
+      "calendar": {
+        "hours": "09:00-17:00",
+        "days": [
+          "mon",
+          "tue",
+          "wed",
+          "thu"
+        ]
+      }
+    },
+    {
+      "name": "Farah Young",
+      "email": "farah@tidewater.org",
+      "role": "board member",
+      "phone": "+1 415 555 0139",
+      "cal_username": "farah-young",
+      "calendar": {
+        "hours": "08:30-15:00"
+      }
+    },
+    {
+      "name": "Ines Oliveira",
+      "email": "ines@stonebridge.vc",
+      "role": "investor at Stonebridge Capital",
+      "phone": "+1 212 555 0186",
+      "cal_username": "ines-oliveira",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Bruno Sokolov",
+      "email": "bruno.sokolov@saltwater.law",
+      "role": "lawyer at Saltwater Legal",
+      "cal_username": "bruno-sokolov",
+      "calendar": {
+        "hours": "10:00-18:00",
+        "days": [
+          "mon",
+          "tue",
+          "wed",
+          "thu"
+        ]
+      }
+    },
+    {
+      "name": "Gemma Lopez",
+      "email": "gemma.lopez@kitelabs.io",
+      "role": "recruiter",
+      "cal_username": "gemma-lopez",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Selin Gupta",
+      "email": "selin.gupta@umbrella.co",
+      "role": "account manager at Umbrella",
+      "cal_username": "selin-gupta",
+      "calendar": {
+        "hours": "08:30-15:00"
+      }
+    },
+    {
+      "name": "Luis Nakamura",
+      "email": "luis.nakamura@initech.com",
+      "role": "recruiter",
+      "cal_username": "luis-nakamura",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Lucas Evans",
+      "email": "lucas@pinecrest.vc",
+      "role": "partner at Pinecrest Partners",
+      "phone": "+1 415 555 0125",
+      "cal_username": "lucas-evans",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Beatriz Nakamura",
+      "email": "beatriz@globex.com",
+      "role": "sales lead at Globex"
+    },
+    {
+      "name": "Kara Abbott",
+      "email": "kara@globex.com",
+      "role": "sales lead at Globex",
+      "cal_username": "kara-abbott",
+      "calendar": {
+        "hours": "08:30-15:00"
+      }
+    },
+    {
+      "name": "Hugo Kowalski",
+      "email": "hugo@acme.com",
+      "role": "product manager at Acme",
+      "phone": "+1 650 555 0109",
+      "cal_username": "hugo-kowalski",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Ronan Evans",
+      "email": "ronan@globex.com",
+      "role": "sales lead at Globex",
+      "cal_username": "ronan-evans",
+      "calendar": {
+        "hours": "08:30-15:00"
+      }
+    },
+    {
+      "name": "Dana Yilmaz",
+      "email": "dana.yilmaz@gmail.com",
+      "role": "advisor",
+      "cal_username": "dana-yilmaz",
+      "calendar": {
+        "hours": "09:00-17:00",
+        "days": [
+          "mon",
+          "tue",
+          "wed",
+          "thu"
+        ]
+      }
+    },
+    {
+      "name": "Rafael Abbott",
+      "email": "rafael.abbott@pinecrest.vc",
+      "role": "investor at Pinecrest Partners",
+      "cal_username": "rafael-abbott",
+      "calendar": {
+        "hours": "08:00-16:00"
+      }
+    },
+    {
+      "name": "Naomi Shah",
+      "email": "naomi.shah@kitelabs.io",
+      "role": "recruiter"
+    },
+    {
+      "name": "Yusuf Costa",
+      "email": "yusuf@atlasfreight.com",
+      "role": "product manager at Atlas Freight",
+      "phone": "+1 510 555 0144",
+      "cal_username": "yusuf-costa",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Gabriel Shah",
+      "email": "gabriel@saltwater.law",
+      "role": "lawyer at Saltwater Legal",
+      "cal_username": "gabriel-shah",
+      "calendar": {
+        "hours": "10:00-18:00"
+      }
+    },
+    {
+      "name": "Rachel Watts",
+      "email": "rachel.watts@pinecrest.vc",
+      "role": "investor at Pinecrest Partners",
+      "phone": "+1 212 555 0150"
+    },
+    {
+      "name": "Kai Gupta",
+      "email": "kai@pinecrest.vc",
+      "role": "investor at Pinecrest Partners",
+      "cal_username": "kai-gupta",
+      "calendar": {
+        "hours": "10:00-18:00"
+      }
+    },
+    {
+      "name": "Abby Ibrahim",
+      "email": "abby.ibrahim@acme.com",
+      "role": "engineer at Acme",
+      "cal_username": "abby-ibrahim",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Tessa Watts",
+      "email": "tessa@atlasfreight.com",
+      "role": "CTO at Atlas Freight",
+      "cal_username": "tessa-watts",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Carmen Novak",
+      "email": "carmen@bluewater.io",
+      "role": "CTO at Bluewater",
+      "cal_username": "carmen-novak",
+      "calendar": {
+        "hours": "09:00-17:00",
+        "days": [
+          "mon",
+          "tue",
+          "wed",
+          "thu"
+        ]
+      }
+    },
+    {
+      "name": "Ian Chen",
+      "email": "ian.chen@tidewater.org",
+      "role": "board member",
+      "cal_username": "ian-chen",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Quinn Yilmaz",
+      "email": "quinn.yilmaz@quillworks.com",
+      "role": "product manager at Quillworks",
+      "cal_username": "quinn-yilmaz",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Camila Nakamura",
+      "email": "camila.nakamura@bluewater.io",
+      "role": "customer at Bluewater"
+    },
+    {
+      "name": "Rhea Hall",
+      "email": "rhea.hall@fernhill.dev",
+      "role": "customer at Fernhill",
+      "cal_username": "rhea-hall",
+      "calendar": {
+        "hours": "08:30-15:00"
+      }
+    },
+    {
+      "name": "Sana Baker",
+      "email": "sana.baker@harborlabs.ai",
+      "role": "engineer at Harbor Labs",
+      "cal_username": "sana-baker",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Nikhil Moreau",
+      "email": "nikhil.moreau@gmail.com",
+      "role": "design candidate",
+      "cal_username": "nikhil-moreau",
+      "calendar": {
+        "hours": "09:30-17:30"
+      }
+    },
+    {
+      "name": "Valeria Nguyen",
+      "email": "valeria.nguyen@globex.com",
+      "role": "sales lead at Globex",
+      "cal_username": "valeria-nguyen",
+      "calendar": {
+        "hours": "08:30-15:00"
+      }
+    },
+    {
+      "name": "Paula Baker",
+      "email": "paula.baker@saltwater.law",
+      "role": "lawyer at Saltwater Legal",
+      "cal_username": "paula-baker",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Arjun Ito",
+      "email": "arjun@tidewater.org",
+      "role": "board member",
+      "phone": "+1 415 555 0134",
+      "cal_username": "arjun-ito",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Laura Garcia",
+      "email": "laura@globex.com",
+      "role": "sales lead at Globex",
+      "phone": "+1 408 555 0152",
+      "cal_username": "laura-garcia",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Olga Walker",
+      "email": "olga@ledgerly.co",
+      "role": "accountant at Ledgerly"
+    },
+    {
+      "name": "Jack Young",
+      "email": "jack@acme.com",
+      "role": "product manager at Acme",
+      "cal_username": "jack-young",
+      "calendar": {
+        "hours": "10:00-18:00"
+      }
+    },
+    {
+      "name": "Maren Silva",
+      "email": "maren.silva@bluewater.io",
+      "role": "CTO at Bluewater"
+    },
+    {
+      "name": "Uma Jansen",
+      "email": "uma.jansen@pinecrest.vc",
+      "role": "partner at Pinecrest Partners",
+      "cal_username": "uma-jansen",
+      "calendar": {
+        "hours": "09:30-17:30"
+      }
+    },
+    {
+      "name": "Oscar Sokolov",
+      "email": "oscar.sokolov@northwind.io",
+      "role": "account manager at Northwind",
+      "phone": "+1 510 555 0175",
+      "cal_username": "oscar-sokolov",
+      "calendar": {
+        "hours": "08:30-15:00",
+        "days": [
+          "mon",
+          "tue",
+          "wed",
+          "thu"
+        ]
+      }
+    },
+    {
+      "name": "Jasmine Reyes",
+      "email": "jasmine.reyes@kitelabs.io",
+      "role": "recruiter"
+    },
+    {
+      "name": "Iris Nakamura",
+      "email": "iris.nakamura@acme.com",
+      "role": "engineer at Acme",
+      "phone": "+1 408 555 0126",
+      "cal_username": "iris-nakamura",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Theo Novak",
+      "email": "theo.novak@pinecrest.vc",
+      "role": "investor at Pinecrest Partners",
+      "cal_username": "theo-novak",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Adrian Watts",
+      "email": "adrian@kitelabs.io",
+      "role": "recruiter",
+      "cal_username": "adrian-watts",
+      "calendar": {
+        "hours": "09:00-17:00"
+      }
+    },
+    {
+      "name": "Anika Young",
+      "email": "anika@ledgerly.co",
+      "role": "accountant at Ledgerly",
+      "cal_username": "anika-young",
+      "calendar": {
+        "hours": "08:30-15:00"
+      }
+    },
+    {
+      "name": "Reza Varga",
+      "email": "reza.varga@ledgerly.co",
+      "role": "accountant at Ledgerly"
     }
   ],
-  "public_calendars": {
-    "ava": [
-      [
-        12.0,
-        13.0
-      ],
-      [
-        15.0,
-        16.5
-      ]
-    ],
-    "sam": [
-      [
-        9.0,
-        11.0
-      ],
-      [
-        14.0,
-        15.0
-      ]
-    ]
-  },
   "meetings": [
     {
       "day": 0,
@@ -261,7 +1098,14 @@
       "email": "jordan@initech.com",
       "title": "Recruiting sync"
     },
-    {"day": 1, "time": "15:30", "minutes": 60, "name": "You", "email": "owner@mock.cal", "title": "Focus time"},
+    {
+      "day": 1,
+      "time": "15:30",
+      "minutes": 60,
+      "name": "You",
+      "email": "owner@mock.cal",
+      "title": "Focus time"
+    },
     {
       "day": 2,
       "time": "09:30",

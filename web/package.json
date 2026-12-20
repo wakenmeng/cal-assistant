@@ -1,0 +1,31 @@
+{
+  "name": "cal-assistant-web",
+  "private": true,
+  "type": "module",
+  "description": "Bundles the libraries the page uses into app/static/*.bundle.js. Only needed to update them.",
+  "scripts": {
+    "build": "npm run build:a2ui && npm run build:calendar && npm run build:markdown",
+    "build:a2ui": "esbuild a2ui.js --bundle --minify --format=esm --target=es2022 --legal-comments=linked --outfile=../app/static/a2ui.bundle.js",
+    "build:calendar": "esbuild calendar.js --bundle --minify --format=esm --target=es2022 --legal-comments=linked --outfile=../app/static/calendar.bundle.js && tail -n +1 node_modules/fullcalendar/LICENSE.md node_modules/@full-ui/headless-calendar/LICENSE.md node_modules/preact/LICENSE node_modules/temporal-polyfill/LICENSE node_modules/@floating-ui/dom/LICENSE > ../app/static/calendar.bundle.js.LEGAL.txt",
+    "build:markdown": "esbuild markdown.js --bundle --minify --format=esm --target=es2022 --legal-comments=linked --outfile=../app/static/markdown.bundle.js && tail -n +1 node_modules/markdown-it/LICENSE node_modules/linkify-it/LICENSE node_modules/mdurl/LICENSE node_modules/uc.micro/LICENSE.txt node_modules/entities/LICENSE node_modules/punycode.js/LICENSE-MIT.txt > ../app/static/markdown.bundle.js.LEGAL.txt"
+  },
+  "dependencies": {
+    "@a2ui/lit": "0.17.1",
+    "@a2ui/markdown-it": "0.2.6",
+    "@a2ui/web_core": "0.18.0",
+    "@floating-ui/dom": "1.8.1",
+    "@full-ui/headless-calendar": "7.2.0",
+    "dompurify": "^3.4.17",
+    "fullcalendar": "7.2.0",
+    "lit": "3.3.3",
+    "markdown-it": "14.3.4",
+    "temporal-polyfill": "1.0.9",
+    "vega": "6.4.3",
+    "vega-embed": "7.5.0",
+    "vega-interpreter": "2.3.3",
+    "vega-lite": "6.5.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

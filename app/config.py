@@ -14,7 +14,8 @@ class Settings(BaseSettings):
 
     # Live voice (OpenAI Realtime). Needs OPENAI_API_KEY, whatever MODEL is.
     voice_model: str = "gpt-realtime-2.1-mini"
-    transcribe_model: str = "gpt-live-transcribe"
+    # gpt-live-transcribe writes words while you are still talking, but mishears accents and noise about twice as often.
+    transcribe_model: str = "gpt-transcribe"
     voice_name: str = "marin"
     # How soon a pause counts as "finished": low waits longest, then medium, high.
     voice_eagerness: str = "low"

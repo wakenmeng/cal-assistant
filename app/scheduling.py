@@ -204,6 +204,17 @@ class Scheduler:
             "notice": f"An invite will be sent to {attendee_email}.",
         }
 
+    def check_offer(self, times: list[str], minutes: int = 30, moving: str | None = None) -> list[datetime]:
+        """Times the assistant wants to offer as buttons. Every one must be open right now."""
+        when = sorted({self.parse_local(t) for t in times})
+        if not when:
+            raise GuardError("No times to offer.")
+        days = [w.astimezone(self.tz).date() for w in when]
+        free = set(self.free_slots(days[0], days[-1], minutes, moving))
+        if bad := [self.fmt(w) for w in when if w not in free]:
+            raise GuardError(f"Not open: {', '.join(bad)}. Offer only times a tool returned.")
+        return when
+
     def check_cancel(self, booking_uid: str) -> dict:
         b = self._active_booking(booking_uid)
         return {

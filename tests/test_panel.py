@@ -73,18 +73,72 @@ def test_a_broken_scene_does_not_break_the_tool(sched, monkeypatch):
     assert scenes == [] and out["reply"] == "Done."
 
 
-def test_canvas_calculates_the_numbers(sched):
-    s = Display(sched).canvas("Time", DAY, DAY, [
-        {"type": "stat", "metric": "total_hours"}, {"type": "bars", "group_by": "person"},
-        {"type": "bars", "group_by": "custom", "measure": "meetings", "groups": [{"label": "Investors", "title_contains": ["investor"]}]},
-        {"type": "days"}])
-    stat, person, custom, days = s["data"]["blocks"]
-    assert stat["value"] == "1.5 hours"
-    assert [(r["label"], r["text"]) for r in person["rows"]] == [("Sam Lee", "1 h"), ("Ava Chen", "0.5 h")]
-    assert {r["label"]: r["value"] for r in custom["rows"]} == {"Investors": 1, "Other": 2}
-    assert days["rows"][0]["gap"] == [f"{DAY}T09:30", f"{DAY}T13:00"]
+PIE = '''surface("page")
+share = VegaChart({data: {name: "meetings"}, mark: "arc", encoding: {theta: {field: "hours", aggregate: "sum"}, color: {field: "person", type: "nominal"}}})
+root = Column([Text(formatString("# ${/total_hours} hours")), share])'''
+
+
+def test_canvas_gets_its_numbers_from_the_calendar(sched):
+    s = Display(sched).canvas("Time", DAY, DAY, PIE + "\n$/total_hours = 99",
+                              [{"label": "Investors", "title_contains": ["investor"]}])
+    surface = s["data"]["messages"][0]["createSurface"]
+    data, chart = surface["dataModel"], next(c for c in surface["components"] if c["component"] == "VegaChart")
+    assert data["total_hours"] == 1.5 and data["meeting_count"] == 3  # not the 99 the model wrote
+    assert chart["spec"]["datasets"] == {"meetings": data["meetings"]}
+    assert [m["group"] for m in data["meetings"]].count("Investors") == 1
+    assert data["meetings"][0]["start"].startswith(DAY) and data["longest_open"]["when"].endswith("9:30 AM – 1:00 PM")
+    assert "Sam Lee 1, Ava Chen 0.5" in s["data"]["summary"]
     # It can be rebuilt from its saved params, which is how going back and reloading work.
     assert Display(sched).build("canvas", s["params"]) == s
+
+
+@pytest.mark.parametrize("ui, says", [
+    ('root = Text("a"', "not valid A2UI"),
+    ('root = Image("http://x.com/a.png")', "Unknown component 'Image'"),
+    ('root = Button(Text("Go"), _, openUrl("http://x.com"))', "openUrl"),
+    ("just words", "not valid A2UI"),
+    (PIE.replace('"arc"', '"pie"'), "Vega-Lite"),
+    (PIE.replace('"person"', '"who"'), "No column who"),
+    (PIE.replace('{name: "meetings"}', '{url: "http://x.com/a.json"}'), "Chart data must be"),
+    (PIE.replace('{name: "meetings"}', '{values: [{person: "Sam", hours: 40}]}'), "Chart data must be"),
+    (PIE.replace('mark: "arc"', 'mark: {type: "image", url: "http://x.com/a.png"}'), "can't link"),
+    (PIE.replace('mark: "arc"', 'mark: {type: "arc", href: "http://x.com"}'), "can't link"),
+])
+def test_canvas_refuses_what_it_should_not_draw(sched, ui, says):
+    with pytest.raises(GuardError, match=says):
+        Display(sched).canvas("Time", DAY, DAY, ui)
+
+
+CONTACTS_PIE = '''surface("page")
+share = VegaChart({data: {name: "contacts"}, mark: "arc", encoding: {theta: {aggregate: "count"}, color: {field: "role", type: "nominal"}}})
+root = Column([Text(formatString("# ${/contact_count} contacts")), share])'''
+
+
+def test_canvas_charts_contacts_without_dates(sched):
+    for name, role in [("Ann", "investor at Elm Capital"), ("Bo", "Investor, Pine"), ("Cy", "designer, contractor"), ("Di", None)]:
+        sched.db.upsert_contact(name, f"{name}@x.com", role)
+    s = Display(sched).canvas("Contacts", ui=CONTACTS_PIE)
+    data = s["data"]["messages"][0]["createSurface"]["dataModel"]
+    assert [(c["role"], c["company"]) for c in data["contacts"]] == [
+        ("Investor", "Elm Capital"), ("Investor", "Pine"), ("Designer", "Unknown"), ("Unknown", "Unknown")]
+    assert "4 saved contacts\ncontacts by role: Investor 2, Designer 1" in s["data"]["summary"]
+    assert "start" not in s["params"] and Display(sched).build("canvas", s["params"]) == s
+    with pytest.raises(GuardError, match="start_date"):  # meetings need a range
+        Display(sched).canvas("Time", ui=PIE)
+    with pytest.raises(GuardError, match="start_date"):
+        Display(sched).canvas("Time", ui=PIE.replace("${/total_hours}", ""))
+
+
+def test_page_code_in_a_reply_goes_back_to_the_model(sched):
+    agent_out, scenes, out = run(sched, AIMessage("Here you go.\n<a2ui>\n" + CONTACTS_PIE + "\n</a2ui>"),
+                                 AIMessage("", tool_calls=[call("show_canvas", {"title": "Contacts", "ui": CONTACTS_PIE}, "1")]),
+                                 AIMessage("Here are your contacts."))
+    assert out["reply"] == "Here are your contacts." and scenes[0]["name"] == "canvas"
+
+
+def test_a_page_saved_by_an_older_version_is_refused_politely(sched):
+    with pytest.raises(GuardError, match="can't be shown"):
+        Display(sched).build("canvas", {"title": "Old", "start": DAY, "end": DAY, "blocks": []})
 
 
 def test_unknown_scene_is_refused(sched):
@@ -126,11 +180,11 @@ def test_moving_counts_the_current_time_as_free(marys, cal):
     assert "11:30" not in opens() and "11:30" in opens(move=b.uid)
 
 
-def test_day_strips_are_in_date_order(sched):
-    s = Display(sched).canvas("Focus", DAY, "2030-06-19", [{"type": "stat", "metric": "longest_open_stretch"}, {"type": "days"}])
-    stat, days = s["data"]["blocks"]
-    assert [r["date"] for r in days["rows"]] == [DAY, "2030-06-18", "2030-06-19"]
-    assert stat["value"] == "Tuesday"  # the busy Monday is not the best day
+def test_open_time_is_in_date_order(sched):
+    ui = 'surface("page")\nroot = List(_template($/open_time, r))\nr = Text($when)'
+    data = Display(sched).canvas("Focus", DAY, "2030-06-19", ui)["data"]["messages"][0]["createSurface"]["dataModel"]
+    assert list(dict.fromkeys(r["date"][:10] for r in data["open_time"])) == [DAY, "2030-06-18", "2030-06-19"]
+    assert data["longest_open"]["day"] == "Tue Jun 18"  # the busy Monday is not the best day
 
 
 def test_month_and_year_scenes(sched, cal):

@@ -3,11 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:; object-src 'none'; base-uri 'none'">
 <title>Cal assistant</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%231c1c1c'/><path d='M8 14v4M12 10v12M16 7v18M20 11v10M24 14v4' stroke='white' stroke-width='2' stroke-linecap='round'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/static/calendar.bundle.css">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -77,10 +79,7 @@
   </section>
 
   <section id="scene" aria-label="Calendar">
-    <div class="glass back"></div>
-    <div class="glass">
-      <div class="card" id="cal"></div>
-    </div>
+    <div class="card" id="cal"></div>
   </section>
 </main>
 <script src="/static/app.js" type="module"></script>

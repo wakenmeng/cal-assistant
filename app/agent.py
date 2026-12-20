@@ -1,7 +1,8 @@
 """The agent: LangChain v1 `create_agent` (a LangGraph graph) plus middleware.
 
 Framework pieces used as-is:
-  - HumanInTheLoopMiddleware: pauses before every write so the user confirms it.
+  - HumanInTheLoopMiddleware: pauses before a cancellation so the user confirms it. Booking, moving
+    and opening hours run at once once PreflightGuard finds no conflict.
   - SummarizationMiddleware: compacts long conversations.
   - Model/Tool call limits and retries: stop runaway loops, absorb transient errors.
   - PIIMiddleware: redacts card numbers pasted into chat.
@@ -15,6 +16,8 @@ proposed writes *before* the user is asked to confirm them.
 from __future__ import annotations
 
 import json
+import re
+import uuid
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any, Literal
@@ -36,10 +39,12 @@ from langchain.agents.middleware import (
 from langchain.chat_models import init_chat_model
 from langchain.tools import ToolRuntime, tool
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langgraph.prebuilt.tool_node import ToolCallRequest
 
 from app.calcom import CalError, CalUnknown
-from app.display import Block, Display, canvas_text, week_of
+from app.canvas import GUIDE, Group
+from app.display import Display, week_of
 from app.scheduling import EMAIL_RE, GuardError, Scheduler
 
 
@@ -68,16 +73,39 @@ How to work:
 - cal.com emails the guests about every change. In a meeting with only the owner, nobody is notified.
 - Before booking, you need the attendee's name and email. If you only have a name, call
   lookup_contact (it also searches people from the owner's meetings); if that finds nothing,
-  ask the user.
+  ask the user. If it only finds close names (a typo, maybe), ask which one before booking.
+- To count, list or browse contacts ("how many", "all my investors"), use list_contacts. The panel shows
+  them as cards. Name the people the user asked about if there are ten or fewer (asked for the investors, name
+  the investors, not everyone), then ask who to meet.
+- To change a meeting with someone ("move my call with Kai"), find it with list_events over the coming
+  weeks; if there are several, say which ones (day and time) and ask which.
+- Messages are often spoken and transcribed, so a word can be misheard ("Lisa's schedule for Monday" for "list
+  my schedule for Monday", "two four" for "to four"). Read them as the scheduling request they most likely are
+  and don't comment on it. But if the mishearing could change who, when or which meeting, ask before you book
+  or move anything.
 - Default meeting length is 30 minutes unless the user says otherwise.
 - Open slots only exist inside the owner's availability on cal.com (get_availability shows it). When the
   user asks to be bookable at other times ("open up Sunday 10 to 12", "I'm free Saturday mornings now",
   "block next Friday"), call set_availability: a date for one day, weekdays for every week. Then offer
   times with find_free_slots as usual.
-- Book, cancel, reschedule and set_availability are confirmed by the user in the app before they run. Call the
-  tool once; don't ask "shall I go ahead?" in text first. If a tool says the user declined,
-  accept it and don't retry on your own. If the user later asks for it again, call the tool again:
-  they get a new confirm card.
+- Book, reschedule and set_availability run as soon as you call them, if nothing conflicts: the code checks
+  the time first. So once the user has said who and when, just do it; don't ask "shall I go ahead?". If the
+  person or the time is still unclear (two people match, no time given, a name that only looks close), ask
+  that one thing first.
+- If the time the user wants is outside the owner's availability on cal.com (a closed day, an evening), and
+  they asked for that time or picked it, call set_availability for just that slot's day and hours, then
+  book_meeting (or reschedule_meeting), in the same turn and in that order. Don't ask them to open the hours
+  first: it is one request.
+- The meeting hours below are different: the owner set them as a rule ("no meetings before 10"). Never
+  change them (set_working_hours) to fit a booking. Say the time is outside their rule and offer open times
+  inside it; only if the user then says to ignore the rule this time, call set_working_hours.
+- Cancel is confirmed by the user in the app before it runs. Call it once; don't ask in text first. They can
+  answer the card in words: on a clear yes, call it again with the same id and it runs. If the
+  tool says the user declined, accept it and don't retry on your own.
+- Whenever you offer open times to pick from, finish with offer_times: its `reply` is your whole answer, and
+  each time in it becomes a button. Recommend one of them and say why in a few words (the earliest, it
+  keeps a block free, it isn't right next to another meeting), so the user can just take it. Call it alone, after the tools that found the times. Don't list times in
+  plain text instead.
 - If a tool returns an error, read it and fix the call (or ask the user); don't repeat it.
 - When a time is taken or outside the meeting hours, say so in a few words and offer two or
   three open times from the error message, so the user can just pick one.
@@ -95,8 +123,8 @@ open times appear on a calendar, people who match a name appear as cards, a book
   best picture of a day or a week.
 - For a whole month or year, or when they ask for a calendar view ("switch to month view", "show me
   December"), call show_calendar.
-- Asked how time is spent, or for a comparison or overview no other tool shows, call show_canvas. It
-  calculates the numbers and returns them. Never state a total you did not get from a tool.
+- Asked how time is spent, for any chart (of meetings, open time or contacts), or for a comparison or
+  overview no other tool shows, call show_canvas. It calculates the numbers and returns them. Never state a total you did not get from a tool.
 - The user can see the panel, so say the one thing that matters and don't read out what it lists.
   A question about what is on a day still gets an answer in words: the number of meetings and the first
   one, or their names if there are three or fewer.
@@ -242,10 +270,35 @@ def build_tools(sched: Scheduler) -> list:
         people, bookings = display.contacts(name)
         if not people:
             return f"No contact matches '{name}'. Ask the user for the email.", None
+        words = name.lower().split()
+        close = not any(all(w in f"{c.name} {c.email} {c.role or ''}".lower() for w in words) for c in people)
         lines = [f"{c.name} <{c.email}>" + (f" ({c.role})" if c.role else "")
                  + (" [saved]" if c.source == "user" or c.id else " [from calendar]") for c in people]
+        if close:  # a typo, maybe: nobody's name contains what was said
+            lines.insert(0, f"Nobody is named '{name}'. Closest names (ask the user if it's one of them):")
         # One match needs no choosing, so the panel stays on what it shows.
         return "\n".join(lines), scene("people", query=name, found=(people, bookings)) if len(people) > 1 else None
+
+    @tool(response_format="content_and_artifact")
+    def list_contacts(query: str = "", limit: int = 20, offset: int = 0) -> Shown:
+        """Count and list the owner's saved contacts. Use it for "how many contacts do I have", "who are
+        my investors", "everyone at Acme", or to browse. Every word of the query must appear in the
+        name, email or role; no query lists everyone. Results come a page at a time (limit, offset).
+        To find one person's email before booking, use lookup_contact instead."""
+        limit = min(max(limit, 1), 50)
+        total, page = db.search_contacts(query, limit, offset)
+        what = f"saved contacts matching '{query}'" if query.strip() else "saved contacts"
+        if not total:
+            close = db.closest_contacts(query) if query.strip() else []
+            hint = f" Closest names: {', '.join(c.name for c in close)}." if close else ""
+            return f"0 {what}.{hint}", None
+        if not page:
+            return f"{total} {what}; nothing past {total}.", None
+        head = f"{total} {what}; showing {offset + 1}-{offset + len(page)}"
+        more = f" (more with offset={offset + len(page)})" if offset + len(page) < total else ""
+        lines = [f"{c.name} <{c.email}>" + (f" ({c.role})" if c.role else "") for c in page]
+        # The panel shows the same page as cards, so the user can pick someone from it.
+        return f"{head}{more}:\n" + "\n".join(lines), scene("people", query=query, limit=limit, offset=offset)
 
     @tool
     def save_contact(name: str, email: str, role: str | None = None, phone: str | None = None,
@@ -341,17 +394,14 @@ def build_tools(sched: Scheduler) -> list:
         return (f"{p['name']} <{p['email']}> | role: {p['role'] or 'unknown'} | phone: {p['phone'] or 'unknown'} | "
                 f"coming: {meetings(d['coming'])} | past: {meetings(d['past'])}"), s
 
-    @tool(response_format="content_and_artifact")
-    def show_canvas(title: str, start_date: str, end_date: str, blocks: list[Block]) -> Shown:
-        """Compose a page on the panel from blocks, about the meetings between two dates
-        (YYYY-MM-DD, inclusive, at most 31 days). Use it when no other tool shows the answer. The app
-        calculates every number and returns them. Start with a stat or a chart, use 2-4 blocks, and end
-        with an action only if there is an obvious next step."""
+    @tool(response_format="content_and_artifact", description=GUIDE)
+    def show_canvas(title: str, ui: str, start_date: str | None = None, end_date: str | None = None,
+                    groups: list[Group] | None = None) -> Shown:
         try:
-            s = display.canvas(title, start_date, end_date, blocks)
+            s = display.canvas(title, start_date, end_date, ui, groups)
         except GuardError as e:
             return f"Error: {e}", None
-        return canvas_text(s) or "Shown.", s
+        return s["data"]["summary"], s
 
     @tool(response_format="content_and_artifact")
     def book_meeting(start: str, attendee_name: str, attendee_email: str, runtime: ToolRuntime,
@@ -410,6 +460,15 @@ def build_tools(sched: Scheduler) -> list:
         return log(runtime, "reschedule_meeting", True,
                    f"Moved '{b.title}' to {sched.fmt(b.start)}–{sched.fmt_time(b.end)} (new id={b.uid}).", b.uid), after(b.start, b.uid)
 
+    @tool(response_format="content_and_artifact", return_direct=True)
+    def offer_times(reply: str, times: list[str], duration_minutes: int = 30,
+                    reschedule_booking_id: str | None = None) -> tuple[str, dict]:
+        """Answer the user and offer two to six open start times as buttons. This ends your turn. `reply` is what
+        the user reads, in their language, naming the same times. times are YYYY-MM-DDTHH:MM, as the slot tools
+        returned them. When moving a meeting, pass its booking id."""
+        when = sched.check_offer(times, duration_minutes, reschedule_booking_id)  # already passed PreflightGuard
+        return reply, {"times": [sched.local_iso(w) for w in when]}
+
     def log(runtime: ToolRuntime, tool_name: str, ok: bool, text: str, uid: str | None = None) -> str:
         """Record every executed write in the actions table, then return the tool result."""
         call = next((tc for m in reversed(runtime.state.get("messages", [])) for tc in getattr(m, "tool_calls", [])
@@ -418,15 +477,16 @@ def build_tools(sched: Scheduler) -> list:
         db.log_action(tool_name, call["args"] if call else {}, ok, text, thread, uid)
         return text
 
-    return [list_events, show_calendar, find_free_slots, find_common_slots, lookup_contact, show_meeting, show_person,
-            show_canvas, save_contact, set_working_hours, remember, forget, get_availability,
+    return [list_events, show_calendar, find_free_slots, find_common_slots, lookup_contact, list_contacts, show_meeting, show_person,
+            show_canvas, save_contact, set_working_hours, remember, forget, get_availability, offer_times,
             book_meeting, cancel_meeting, reschedule_meeting, set_availability]
 
 
 MEMORY_TOOLS = ("save_contact", "set_working_hours", "remember", "forget")
 
 
-READ_TOOLS = ["list_events", "show_calendar", "find_free_slots", "find_common_slots", "lookup_contact", "show_meeting",
+READ_TOOLS = ["list_events", "show_calendar", "find_free_slots", "find_common_slots", "lookup_contact", "list_contacts",
+              "show_meeting",
               "show_person", "show_canvas", "get_availability"]  # safe to retry
 
 
@@ -444,8 +504,31 @@ def write_checks(sched: Scheduler) -> dict[str, Callable[[dict], dict]]:
     }
 
 
+def offer_check(sched: Scheduler) -> dict[str, Callable[[dict], Any]]:
+    """Offered times are checked like a write, so a button never shows a time that isn't open."""
+    return {"offer_times": lambda a: sched.check_offer(a["times"], int(a.get("duration_minutes") or 30),
+                                                       a.get("reschedule_booking_id"))}
+
+
+class NoPageCodeInReplies(AgentMiddleware):
+    """A page belongs in show_canvas. If the model writes its code as the reply, the user would read
+    raw code, so the reply becomes a failed show_canvas call and the model tries again."""
+
+    @hook_config(can_jump_to=["model"])
+    def after_model(self, state, runtime):
+        last = state["messages"][-1]
+        if not isinstance(last, AIMessage) or last.tool_calls or not re.search(r"</?a2ui>|\bVegaChart\(", last.text):
+            return None
+        call = {"name": "show_canvas", "args": {"title": "Page", "ui": last.text}, "id": f"call_{uuid.uuid4().hex[:24]}"}
+        return {"messages": [
+            AIMessage("", id=last.id, tool_calls=[call], usage_metadata=last.usage_metadata),  # same id: replaces the reply
+            ToolMessage("Not shown: this was written as a reply. Call show_canvas with it in `ui`, using the tables it "
+                        "describes. If they don't have the data, answer in words, without code.",
+                        tool_call_id=call["id"], name="show_canvas", status="error")], "jump_to": "model"}
+
+
 class PreflightGuard(AgentMiddleware):
-    """Validate proposed writes before HumanInTheLoopMiddleware asks the user.
+    """Validate proposed writes, and offered times, before HumanInTheLoopMiddleware asks the user.
 
     If any write in the model's turn breaks a rule, none of that turn's calls run:
     each gets an error ToolMessage and control goes back to the model. The model's
@@ -462,9 +545,18 @@ class PreflightGuard(AgentMiddleware):
         if not isinstance(last, AIMessage) or not last.tool_calls:
             return None
         errors: dict[str, str] = {}
-        for tc in last.tool_calls:
+        names = [tc["name"] for tc in last.tool_calls]
+        if "set_availability" in names and len([n for n in names if n in self.checks and n != "offer_times"]) > 1:
+            # Calls in one step run at the same time, so a booking would be checked against hours not yet opened.
+            first = ("Not run: open the hours first. Call set_availability on its own, then book_meeting or "
+                     "reschedule_meeting once it has run. Both still happen in this turn; don't ask the user.")
+            errors = {tc["id"]: first for tc in last.tool_calls}
+        for tc in [] if errors else last.tool_calls:
             check = self.checks.get(tc["name"])
             if check is None:
+                continue
+            if tc["name"] == "offer_times" and len(last.tool_calls) > 1:
+                errors[tc["id"]] = "offer_times ends the turn: call it alone, after the other tools."
                 continue
             try:
                 check(tc["args"])
@@ -486,6 +578,28 @@ class PreflightGuard(AgentMiddleware):
             for tc in last.tool_calls
         ]
         return {"messages": msgs, "jump_to": "model"}
+
+
+# What the model reads when the user answers a confirm card in words instead of with its buttons.
+ANSWERED_IN_WORDS = (
+    "Not run yet: the user answered the confirm card in their own words, in the next message. If that says yes "
+    "('yes, cancel the meeting', 'sure, let them know'), call this again now with the same booking_id: it runs "
+    "without asking a second time. If it is anything but a clear yes (a question, a change, another meeting), don't.")
+
+
+def needs_card(request: ToolCallRequest) -> bool:
+    """False if the user's latest message is their answer to a card about this same booking. Then the model has
+    read it as a yes, and showing the same card again would ask the same question twice."""
+    messages = request.state["messages"]
+    said = next((i for i in range(len(messages) - 1, -1, -1) if isinstance(messages[i], HumanMessage)), 0)
+    answered = set()
+    for m in reversed(messages[:said]):
+        if not (isinstance(m, ToolMessage) and m.content == ANSWERED_IN_WORDS):
+            asked = m.tool_calls if isinstance(m, AIMessage) else []
+            return request.tool_call["args"].get("booking_id") not in {
+                c["args"].get("booking_id") for c in asked if c["id"] in answered and c["name"] == request.tool_call["name"]}
+        answered.add(m.tool_call_id)
+    return True
 
 
 def build_model(model: str | BaseChatModel, effort: str | None = None) -> BaseChatModel:
@@ -524,7 +638,7 @@ def build_agent(sched: Scheduler, model: str | BaseChatModel, checkpointer=None,
         except Exception as e:  # noqa: BLE001 - preview only; PreflightGuard already validated
             return json.dumps({"kind": tool_call["name"], "label": str(e)})
 
-    approval = {"allowed_decisions": ["approve", "reject"], "description": describe}
+    approval = {"allowed_decisions": ["approve", "reject"], "description": describe, "when": needs_card}
 
     return create_agent(
         llm,
@@ -540,11 +654,12 @@ def build_agent(sched: Scheduler, model: str | BaseChatModel, checkpointer=None,
             ToolRetryMiddleware(max_retries=2, tools=READ_TOOLS, retry_on=(CalError,)),
             PIIMiddleware("credit_card", strategy="redact"),
             HumanInTheLoopMiddleware(
-                interrupt_on={name: approval for name in checks},
+                interrupt_on={"cancel_meeting": approval},  # the only write the user confirms
             ),
             # Listed after HITL on purpose: after_model hooks run in reverse order,
             # so this guard runs first and HITL only sees valid writes.
-            PreflightGuard(checks),
+            PreflightGuard(checks | offer_check(sched)),
+            NoPageCodeInReplies(),
         ],
         checkpointer=checkpointer,
         store=store,

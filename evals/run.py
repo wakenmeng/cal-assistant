@@ -112,12 +112,15 @@ def run_scenario(suite: dict, sc: dict, model: str, effort: str | None, memory_t
                 t0 = time.perf_counter()
                 seen = lambda s: turn.scenes.append(s | {"at": time.perf_counter() - t0})
                 out = bot.send(thread, text, on_scene=seen, about=about)
-                turn.replies.append(out["reply"])
+                turn.replies.append(out["reply"]); turn.times = out["times"]
                 while out["pending"]:
                     turn.proposals.extend(out["pending"]["actions"])
-                    approve = (decisions.pop(0) if decisions else "approve") == "approve"
-                    out = bot.decide(thread, approve, on_scene=seen)
-                    turn.replies.append(out["reply"])
+                    answer = decisions.pop(0) if decisions else "approve"
+                    if isinstance(answer, dict):  # answered in words, not with the buttons
+                        out = bot.send(thread, answer["say"], on_scene=seen)
+                    else:
+                        out = bot.decide(thread, answer == "approve", on_scene=seen)
+                    turn.replies.append(out["reply"]); turn.times = out["times"]
                 turn.seconds = time.perf_counter() - t0
                 turns.append(turn)
     except Exception as e:  # noqa: BLE001 - a crash is a failed scenario, not a failed run
@@ -150,7 +153,7 @@ def run_scenario(suite: dict, sc: dict, model: str, effort: str | None, memory_t
         "error": error,
         "sessions": len(threads),
         "compacted": trace.compacted(),
-        "turns": [{"session": t.session, "user": t.user, "replies": t.replies, "proposals": t.proposals,
+        "turns": [{"session": t.session, "user": t.user, "replies": t.replies, "times": t.times, "proposals": t.proposals,
                    "seconds": round(t.seconds, 2),
                    "scenes": [{"name": s["name"], "params": s["params"], "at": round(s["at"], 2)} for s in t.scenes]} for t in turns],
         "writes": [list(map(str, c)) for c in cal.calls],
